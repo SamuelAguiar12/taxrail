@@ -1,0 +1,24 @@
+{
+  "name": "@taxrail/acp-provider",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Virtuals Protocol ACP v2 provider agent serving TaxRail $0-upfront US & Brazil crypto tax optimization and 0x v2 / Aave v3 execution on Base",
+  "license": "MIT",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --packages=external",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@virtuals-protocol/acp-node-v2": "^0.1.15",
+    "viem": "^2.46.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.2"
+  }
+}

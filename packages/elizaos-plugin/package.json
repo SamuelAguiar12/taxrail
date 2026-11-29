@@ -1,0 +1,45 @@
+{
+  "name": "plugin-taxrail",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "ElizaOS plugin for US & Brazil pre-trade crypto & DeFi tax optimization ($0-upfront 1-click 0x v2 swaps & Aave v3 borrow batches, 10% fee from operation, 20% referrer revshare)",
+  "license": "MIT",
+  "homepage": "https://taxrail.online",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamuelAguiar12/taxrail.git",
+    "directory": "packages/elizaos-plugin"
+  },
+  "keywords": [
+    "plugin",
+    "elizaos",
+    "crypto-tax",
+    "defi",
+    "base",
+    "x402",
+    "aave",
+    "0x",
+    "tax-loss-harvesting",
+    "lei-14754"
+  ],
+  "files": [
+    "dist",
+    "images",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=neutral --format=esm --outfile=dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.2"
+  }
+}

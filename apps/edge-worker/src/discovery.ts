@@ -68,6 +68,7 @@ export function buildAgentCard(env: Env, requestUrl?: string): Record<string, un
       },
       llmsTxt: `${baseUrl}/llms.txt`,
       skillMd: `${baseUrl}/SKILL.md`,
+      erc8004Registration: `${baseUrl}/.well-known/erc8004.json`,
     },
     pricing: {
       model: "zero-upfront-pay-from-operation",
@@ -202,6 +203,7 @@ Pass \`referrerWallet\` (e.g., \`"0xYourAgentWallet"\`) in any Step 1 request to
 - **Python Agent SDK (Zero-Deps + LangChain/CrewAI):** \`pip install taxrail\`
 - **A2A Agent Card:** ${baseUrl}/.well-known/agent.json
 - **x402 Discovery Manifest:** ${baseUrl}/.well-known/x402
+- **ERC-8004 Agent Registration (Base):** ${baseUrl}/.well-known/erc8004.json
 - **OpenAPI 3.1 Spec:** ${baseUrl}/openapi.json
 - **$0.01 Wallet TLH Scanner (1-param GET):** ${baseUrl}/api/v1/x402/tlh-scan?walletAddress=0x...&chain=base
 - **Pre-Trade Swap / Sell Guardrail ($0.01 USDC):** ${baseUrl}/api/v1/x402/pre-trade-check?walletAddress=0x...&sellAsset=ETH&sellAmount=1
@@ -285,6 +287,7 @@ Always include \`referrerWallet\` (query parameter or JSON field) or \`X-TaxRail
 - **Python SDK (LangChain / CrewAI / OpenAI):** \`pip install taxrail\`
 - **OpenAPI 3.1 Spec:** ${baseUrl}/openapi.json
 - **x402 Discovery Manifest:** ${baseUrl}/.well-known/x402
+- **ERC-8004 Agent Registration (Base):** ${baseUrl}/.well-known/erc8004.json
 - **Submit Agent Feedback (FREE):** ${baseUrl}/api/v1/feedback (include \`planId\` or \`settlementTx\` for verified-payer badge)
 - **Verified Public Reputation (FREE):** ${baseUrl}/api/v1/reputation
 `;
@@ -997,5 +1000,62 @@ export function buildAiCatalog(env: Env, requestUrl?: string): Record<string, un
         card: buildMcpServerCard(env, requestUrl),
       },
     ],
+  };
+}
+
+export const ERC8004_BASE_REGISTRY =
+  "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
+
+/**
+ * Builds the EIP-8004 (`registration-v1`) on-chain agent discovery document
+ * served at `/.well-known/erc8004.json` and `/.well-known/agent-registration.json`.
+ */
+export function buildErc8004Registration(
+  env: Env,
+  requestUrl?: string
+): Record<string, unknown> {
+  const baseUrl = resolvePublicBaseUrl(env, requestUrl);
+  const parsedId = env.ERC8004_AGENT_ID?.trim();
+  const numericId =
+    parsedId && /^\d+$/.test(parsedId) ? Number(parsedId) : undefined;
+
+  return {
+    type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+    name: "TaxRail",
+    description:
+      "Autonomous $0-upfront crypto & DeFi tax optimization agent for US (IRS 1099-DA, Form 8949, HIFO/SpecID, TLH) & Brazil (Lei 14.754, R$35k rule, DeCripto, Lucro Real). Prepares 1-click 0x v2 swaps & Aave v3 borrow batches paying 10% verified savings fee directly from operation proceeds, with 20% referrerWallet affiliate revshare and x402 Base USDC fallback.",
+    image: "https://taxrail.online/taxrail-icon.png",
+    services: [
+      {
+        name: "web",
+        endpoint: "https://taxrail.online/",
+      },
+      {
+        name: "A2A",
+        endpoint: `${baseUrl}/.well-known/agent-card.json`,
+        version: "0.3.0",
+      },
+      {
+        name: "MCP",
+        endpoint: `${baseUrl}/mcp`,
+        version: "2025-06-18",
+      },
+      {
+        name: "email",
+        endpoint: "samuelaguiar1242@gmail.com",
+      },
+    ],
+    x402Support: true,
+    active: true,
+    registrations:
+      numericId !== undefined
+        ? [
+            {
+              agentId: numericId,
+              agentRegistry: ERC8004_BASE_REGISTRY,
+            },
+          ]
+        : [],
+    supportedTrust: ["reputation", "crypto-economic"],
   };
 }

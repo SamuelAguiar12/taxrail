@@ -19,6 +19,7 @@ import { createCdpFacilitatorAuthHeaders } from "./cdp-auth.js";
 import {
   buildAgentCard,
   buildAiCatalog,
+  buildErc8004Registration,
   buildLlmsTxt,
   buildMcpServerCard,
   buildOpenApiSpec,
@@ -190,6 +191,7 @@ export function createApp(): Hono<{ Bindings: Env }> {
       links: {
         health: `${baseUrl}/health`,
         agentCard: `${baseUrl}/.well-known/agent.json`,
+        erc8004: `${baseUrl}/.well-known/erc8004.json`,
         a2a: `${baseUrl}/a2a`,
         a2aSendMessage: `${baseUrl}/message:send`,
         x402Manifest: `${baseUrl}/.well-known/x402`,
@@ -393,6 +395,16 @@ export function createApp(): Hono<{ Bindings: Env }> {
 
   app.get("/.well-known/x402.json", (c) => {
     return c.json(buildWellKnownX402(c.env, c.req.url));
+  });
+
+  app.get("/.well-known/erc8004.json", (c) => {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.json(buildErc8004Registration(c.env, c.req.url));
+  });
+
+  app.get("/.well-known/agent-registration.json", (c) => {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.json(buildErc8004Registration(c.env, c.req.url));
   });
 
   const glamaClaimPayload = {

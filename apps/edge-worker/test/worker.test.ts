@@ -165,6 +165,32 @@ describe("TaxRail Edge Worker", () => {
       expect(getA2aRes.status).toBe(200);
       const getA2aBody = (await getA2aRes.json()) as { name?: string };
       expect(getA2aBody.name).toBe("TaxRail");
+
+      const erc8004Res = await app.request("/.well-known/erc8004.json", undefined, {
+        ...testEnv,
+        ERC8004_AGENT_ID: "42",
+      });
+      expect(erc8004Res.status).toBe(200);
+      const erc8004Body = (await erc8004Res.json()) as {
+        type: string;
+        name: string;
+        x402Support: boolean;
+        active: boolean;
+        services: Array<{ name: string; endpoint: string }>;
+        registrations: Array<{ agentId: number; agentRegistry: string }>;
+      };
+      expect(erc8004Body.type).toBe("https://eips.ethereum.org/EIPS/eip-8004#registration-v1");
+      expect(erc8004Body.name).toBe("TaxRail");
+      expect(erc8004Body.x402Support).toBe(true);
+      expect(erc8004Body.active).toBe(true);
+      expect(erc8004Body.services.map((s) => s.name)).toEqual(
+        expect.arrayContaining(["web", "A2A", "MCP", "email"])
+      );
+      expect(erc8004Body.registrations[0]?.agentId).toBe(42);
+      expect(erc8004Body.registrations[0]?.agentRegistry).toContain("eip155:8453:0x8004");
+
+      const regAliasRes = await app.request("/.well-known/agent-registration.json", undefined, testEnv);
+      expect(regAliasRes.status).toBe(200);
     });
 
     it("returns HTTP 402 ($0.01 USDC) on unpaid /api/v1/x402/pre-trade-check and computes HIFO/borrow recommendation when paid", async () => {

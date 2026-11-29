@@ -26,6 +26,8 @@ export interface Env {
   CDP_API_KEY_ID?: string;
   /** Optional Coinbase CDP Ed25519 API Key Secret (stored as Cloudflare Secret) for CDP x402 Bazaar facilitator. */
   CDP_API_KEY_SECRET?: string;
+  /** Optional minted ERC-8004 IdentityRegistry tokenId on Base Mainnet (0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). */
+  ERC8004_AGENT_ID?: string;
 }
 
 export const DEFAULT_PAY_TO_ADDRESS = "0x0202e70990d90325A1Dca322C91471Be774E4B6f";

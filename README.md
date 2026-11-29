@@ -47,8 +47,11 @@ flowchart LR
 | `packages/execution` | Non-custodial payload builders (`0x_v2`, `cow_swap`, `jupiter`, `aave_v3`) & accounting dossiers |
 | `packages/mcp-cli` | Local stdio MCP server (`taxrail-mcp`) |
 | `packages/agent-plugins` | Coinbase AgentKit `ActionProvider`, LangChain structured tools, and declarative n8n node spec |
+| `packages/elizaos-plugin` | Native ElizaOS plugin (`plugin-taxrail`) for autonomous DeFi/trading agents |
 | `packages/python-sdk` | Zero-dependency Python SDK (`pip install taxrail`) with OpenAI, LangChain & CrewAI wrappers |
-| `apps/edge-worker` | Cloudflare Workers + Hono API, remote `/mcp` endpoint, and `@x402/hono` payment gating |
+| `apps/edge-worker` | Cloudflare Workers + Hono API, remote `/mcp`, `/a2a`, `/.well-known/erc8004.json`, and `@x402/hono` gating |
+| `apps/acp-provider` | Virtuals Protocol ACP v2 provider daemon on Base Mainnet (`@taxrail/acp-provider`) |
+| `scripts/register-erc8004-base.sh` | One-command Base Mainnet ERC-8004 IdentityRegistry registration (`0x8004...a432`) |
 | `scripts/export-revenue-ledger.ts` | Base USDC ledger -> BRL PTAX converter & Simples Nacional (Fator R / PGDAS-D) exporter |
 
 ---
