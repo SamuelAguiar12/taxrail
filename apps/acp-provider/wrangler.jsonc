@@ -1,0 +1,20 @@
+{
+  "$schema": "../../apps/edge-worker/node_modules/wrangler/config-schema.json",
+  "name": "taxrail-acp-provider",
+  "main": "dist/worker.js",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "vars": {
+    "TAXRAIL_BASE_URL": "https://api.taxrail.online",
+    "TAXRAIL_REFERRER_WALLET": "0x0202e70990d90325A1Dca322C91471Be774E4B6f",
+    "TAXRAIL_ACP_MIN_FEE_USD": "0.05"
+  }
+}

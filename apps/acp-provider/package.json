@@ -7,6 +7,8 @@
   "license": "MIT",
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --packages=external",
+    "build:worker": "node scripts/build-worker.mjs",
+    "deploy:cf": "node scripts/build-worker.mjs && pnpm --filter @taxrail/edge-worker exec wrangler deploy --config /Users/samuelaguiar/Documents/Fintech/apps/acp-provider/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "start": "tsx src/index.ts"
