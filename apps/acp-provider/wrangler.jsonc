@@ -13,6 +13,7 @@
     "crons": ["* * * * *"]
   },
   "vars": {
+    "BUILDER_CODE": "bc_1ykr2m5i",
     "TAXRAIL_BASE_URL": "https://api.taxrail.online",
     "TAXRAIL_REFERRER_WALLET": "0x0202e70990d90325A1Dca322C91471Be774E4B6f",
     "TAXRAIL_ACP_MIN_FEE_USD": "0.05"
