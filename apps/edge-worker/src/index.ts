@@ -319,7 +319,6 @@ export function createApp(): Hono<{ Bindings: Env }> {
       "Allow: /",
       "",
       `Sitemap: https://taxrail.online/sitemap.xml`,
-      `Sitemap: ${baseUrl}/llms.txt`,
       "",
     ].join("\n");
     return c.text(body, 200, {
