@@ -58,6 +58,13 @@ describe("TaxRail Virtuals ACP v2 Job Handler", () => {
       expect(checkOutcome.taxSavedUsd).toBe(350);
       expect(checkOutcome.recommendedFeeUsd).toBe(35);
       expect(checkOutcome.feeMode).toBe("ACP_ESCROW_USDC");
+      expect(checkOutcome.summary).toContain("$0-upfront 1-click");
+      expect(
+        (checkOutcome.deliverable.execution as { upfrontCostUsd?: number })?.upfrontCostUsd
+      ).toBe(0);
+      expect(
+        (checkOutcome.deliverable.claimDossierStep as { endpoint?: string })?.endpoint
+      ).toContain("/api/v1/claim-dossier");
 
       const prepOutcome = await executeTaxRailAcpJob({
         skill: "prepare_execution",

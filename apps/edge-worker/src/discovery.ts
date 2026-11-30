@@ -17,7 +17,7 @@ export function buildAgentCard(env: Env, requestUrl?: string): Record<string, un
   return {
     name: "TaxRail",
     description:
-      "Autonomous Tax-Optimization Rail for AI Agents (US + Brazil). Optimizes crypto tax-lot selection, tax-loss harvesting, DeFi Aave v3 borrow-vs-sell liquidity strategies, and deductible expense classification.",
+      "$0-Upfront Tax-Optimization & Year-End 2026 TLH Rail for AI Agents (Dec 31 IRS 1099-DA deadline & Brazil Lei 14.754). 10% verified savings fee paid inside the 0x v2 swap or Aave v3 borrow + 20% automatic on-chain affiliate revshare (referrerWallet).",
     url: `${baseUrl}/a2a`,
     version: "0.3.0",
     protocolVersion: "0.3.0",
@@ -1023,7 +1023,7 @@ export function buildErc8004Registration(
     type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     name: "TaxRail",
     description:
-      "Autonomous $0-upfront crypto & DeFi tax optimization agent for US (IRS 1099-DA, Form 8949, HIFO/SpecID, TLH) & Brazil (Lei 14.754, R$35k rule, DeCripto, Lucro Real). Prepares 1-click 0x v2 swaps & Aave v3 borrow batches paying 10% verified savings fee directly from operation proceeds, with 20% referrerWallet affiliate revshare and x402 Base USDC fallback.",
+      "Dec 31 2026 IRS 1099-DA & Brazil Lei 14.754 autonomous $0-upfront crypto & DeFi tax optimization agent. Prepares 1-click 0x v2 swaps & Aave v3 borrow batches paying 10% verified savings fee inside the transaction, with 20% automatic on-chain affiliate revshare (referrerWallet) and x402 Base USDC micro-checks.",
     image: "https://taxrail.online/taxrail-icon.png",
     services: [
       {

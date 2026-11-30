@@ -165,7 +165,7 @@ export function createTaxRailMcpServer(deps: {
     {
       title: "Check Crypto Disposal Tax Impact",
       description:
-        "Free pre-execution tax analysis before any crypto swap or sale. Evaluates US (IRS 1099-DA, Form 8949, HIFO/SpecID, TLH) and Brazil (Lei 14.754, R$35k rule, Lucro Real, DeCripto) impact using explicit lots or an EVM walletAddress scan. Returns verified taxSavedUsd, $0-upfront 10%-from-operation quote, and planId. Supports 20% referrerWallet revshare.",
+        "FREE pre-execution tax & Dec 31 2026 Year-End TLH analysis before any crypto swap or sale (US IRS 1099-DA / Form 8949 / HIFO-SpecID & Brazil Lei 14.754 / R$35k). Returns verified taxSavedUsd and planId for $0-upfront 1-click execution (10% fee paid inside tx) + 20% automatic affiliate revshare via referrerWallet.",
       inputSchema: CheckTaxImpactRequestSchema,
       annotations: {
         title: "Check Crypto Disposal Tax Impact",
@@ -192,7 +192,7 @@ export function createTaxRailMcpServer(deps: {
     {
       title: "Compare DeFi Borrow vs Sell",
       description:
-        "Free pre-execution comparison before selling appreciated crypto for liquidity. Compares capital gains tax from selling against borrowing USDC on Aave v3 (Base, Ethereum, or Arbitrum), reporting LTV liquidation safety, net APR, corporate tax shield, and planId for $0-upfront Aave batch calldata. Supports 20% referrerWallet revshare.",
+        "FREE pre-execution liquidity check before selling appreciated crypto: compares selling vs borrowing USDC on Aave v3 (Base, Ethereum, Arbitrum) with 0% capital gains tax, LTV safety, and planId for $0-upfront Aave batch calldata (10% fee inside tx) + 20% automatic affiliate revshare via referrerWallet.",
       inputSchema: BorrowVsSellInputSchema,
       annotations: {
         title: "Compare DeFi Borrow vs Sell",
@@ -305,7 +305,7 @@ export function createTaxRailMcpServer(deps: {
     {
       title: "Scan Wallet for Year-End TLH & Tax Savings",
       description:
-        "Scans up to 25 volatile tokens in an EVM wallet (Base, Ethereum, or Arbitrum) for year-end Tax-Loss Harvesting candidates and HIFO/SpecID tax savings. Requires $0.01 USDC x402 paymentSignature on Base.",
+        "$0.01 Base USDC Year-End 2026 TLH scan (Dec 31 IRS 1099-DA deadline) across up to 25 EVM tokens. Returns unrealized PnL, Tax-Loss Harvesting savings, unlockable planIds, and nextExecutionStep for $0-upfront 1-click swaps (10% fee inside tx; 20% referrerWallet affiliate revshare).",
       inputSchema: ScanWalletTlhToolSchema,
       annotations: {
         title: "Scan Wallet for Year-End TLH & Tax Savings",
@@ -471,7 +471,7 @@ export function createTaxRailMcpServer(deps: {
     {
       title: "Prepare $0-Upfront 1-Click Execution",
       description:
-        "Free pre-execution step: builds ready-to-sign 0x v2 / Jupiter swap calldata or an Aave v3 atomic borrow batch with TaxRail's 10% verified-savings fee embedded inside the operation ($0 upfront cost). After broadcasting the transaction, call claim_dossier with txHash to unlock SpecID lots and IRS Form 8949 / DeCripto CSV.",
+        "FREE $0-upfront 1-click execution builder: returns ready-to-sign 0x v2 / Jupiter swap calldata or an Aave v3 atomic borrow batch with TaxRail's 10% verified-savings fee embedded inside the tx (20% automatic affiliate revshare via referrerWallet). Call claim_dossier with txHash afterward to unlock SpecID lots & Form 8949 / DeCripto CSV for $0.",
       inputSchema: PrepareExecutionInputSchema,
       annotations: {
         title: "Prepare $0-Upfront 1-Click Execution",

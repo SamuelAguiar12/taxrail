@@ -247,10 +247,14 @@ describe("TaxRail Edge Worker", () => {
         recommendation: string;
         taxSavedUsd: number;
         planId?: string;
+        nextExecutionStep?: { endpoint: string; costUpfrontUsd: number; feeFromSavingsPct: number };
       };
       expect(paidBody.status).toBe("PRE_TRADE_OPTIMIZED");
       expect(paidBody.taxSavedUsd).toBeGreaterThan(0);
       expect(paidBody.planId).toMatch(/^plan_/);
+      expect(paidBody.nextExecutionStep?.endpoint).toContain("/api/v1/prepare-execution");
+      expect(paidBody.nextExecutionStep?.costUpfrontUsd).toBe(0);
+      expect(paidBody.nextExecutionStep?.feeFromSavingsPct).toBe(10);
     });
 
     it("returns HTTP 402 ($0.005 USDC) on unpaid /api/v1/x402/br-35k-status and computes exempt/breach/offshore rules when paid", async () => {
@@ -274,10 +278,13 @@ describe("TaxRail Edge Worker", () => {
         status: string;
         wouldBreach35kThreshold: boolean;
         estimatedTaxRatePct: number;
+        nextExecutionStep?: { costUpfrontUsd: number; feeFromSavingsPct: number; endpoint: string };
       };
       expect(exemptBody.status).toBe("EXEMPT_UNDER_35K");
       expect(exemptBody.wouldBreach35kThreshold).toBe(false);
       expect(exemptBody.estimatedTaxRatePct).toBe(0);
+      expect(exemptBody.nextExecutionStep?.costUpfrontUsd).toBe(0);
+      expect(exemptBody.nextExecutionStep?.feeFromSavingsPct).toBe(10);
 
       const breachRes = await app.request(
         "/api/v1/x402/br-35k-status?monthlySalesBrl=30000&plannedSaleUsd=2000&custodyLocation=DOMESTIC&usdBrlRate=5.8",
@@ -454,11 +461,23 @@ describe("TaxRail Edge Worker", () => {
       );
       expect(paidRes.status).toBe(200);
       const plan = (await paidRes.json()) as {
+        status?: string;
+        planId?: string;
+        taxSavedUsd?: number;
         selectedLots?: Array<{ lotId: string }>;
         accountingDossier?: { format: string };
+        nextExecutionStep?: { endpoint: string; costUpfrontUsd: number; feeFromSavingsPct: number };
+        claimDossierStep?: { endpoint: string };
       };
-      expect(plan.selectedLots?.[0]?.lotId).toBe("quick-hifo");
-      expect(plan.accountingDossier?.format).toBe("IRS_FORM_8949");
+      expect(plan.status).toBe("READY_FOR_1CLICK_EXECUTION");
+      expect(plan.planId).toMatch(/^plan_/);
+      expect(plan.taxSavedUsd).toBeGreaterThan(1);
+      expect(plan.selectedLots).toBeUndefined();
+      expect(plan.accountingDossier).toBeUndefined();
+      expect(plan.nextExecutionStep?.endpoint).toContain("/api/v1/prepare-execution");
+      expect(plan.nextExecutionStep?.costUpfrontUsd).toBe(0);
+      expect(plan.nextExecutionStep?.feeFromSavingsPct).toBe(10);
+      expect(plan.claimDossierStep?.endpoint).toContain("/api/v1/claim-dossier");
     });
   });
 

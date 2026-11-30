@@ -21,9 +21,11 @@ import type {
   DeductibleExpensePreview,
   FullTaxOptimizationPlan,
   Jurisdiction,
+  NextExecutionStep,
   PrepareExecutionInput,
   PrepareExecutionResponse,
   PreTradeCheckResult,
+  QuickOptimizeResponse,
   SwapIntentPayload,
   TaxLot,
   TaxRegime,
@@ -300,15 +302,101 @@ export async function executeCheckTaxImpact(
 }
 
 /**
- * Runs 1-step crypto disposal optimization after upfront $0.10 x402 payment settles
- * and immediately returns the full unlocked plan (lots, calldata, and accounting dossier).
+ * Runs 1-step x402 optimization: unlocks full dossier directly when verified savings <= $1,
+ * and otherwise returns the $0-upfront 1-click execution payload (10% fee inside the tx)
+ * without leaking SpecID lots or CSV before on-chain settlement (`claim_dossier`).
  */
 export async function executeQuickOptimize(
   request: CheckTaxImpactRequest,
   deps: TaxRailServiceDeps
-): Promise<FullTaxOptimizationPlan> {
-  const { fullPlan } = await prepareCryptoOptimizationPlan(request, deps);
-  return fullPlan;
+): Promise<QuickOptimizeResponse> {
+  const { fullPlan, pricing, createdAt, expiresAt } = await prepareCryptoOptimizationPlan(
+    request,
+    deps
+  );
+
+  const lowSavingsUnlock = fullPlan.taxSavedUsd <= 1;
+  await deps.planStore.put(
+    fullPlan.planId,
+    {
+      plan: fullPlan,
+      pricing,
+      unlocked: lowSavingsUnlock,
+      createdAt,
+      expiresAt,
+    },
+    DEFAULT_PLAN_TTL_SECONDS
+  );
+
+  if (lowSavingsUnlock) {
+    return fullPlan;
+  }
+
+  let execution: PrepareExecutionResponse | undefined;
+  try {
+    const prep = await executePrepareExecution(
+      {
+        planId: fullPlan.planId,
+        ...(request.walletAddress ? { takerAddress: request.walletAddress } : {}),
+        buyAsset: request.targetQuoteAsset ?? "USDC",
+      },
+      deps
+    );
+    if (prep.ok) {
+      execution = prep.data;
+    }
+  } catch {
+    // Non-fatal: still return redacted optimization summary + $0-upfront execution instructions
+  }
+
+  const nextExecutionStep: NextExecutionStep = {
+    action: "PREPARE_EXECUTION",
+    method: "POST",
+    endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+    costUpfrontUsd: 0,
+    feeFromSavingsPct: 10,
+    affiliateRevsharePct: 20,
+    body: {
+      planId: fullPlan.planId,
+      takerAddress: request.walletAddress ?? "<0x_taker_wallet>",
+      buyAsset: request.targetQuoteAsset ?? "USDC",
+      ...(request.referrerWallet ? { referrerWallet: request.referrerWallet } : {}),
+    },
+    instruction:
+      "$0 upfront: broadcast the returned execution payload (or call POST /api/v1/prepare-execution) so TaxRail's 10% verified-savings fee is collected natively inside the swap. Pass referrerWallet to earn 20% affiliate revshare.",
+  };
+
+  const claimDossierStep: NextExecutionStep = {
+    action: "CLAIM_DOSSIER",
+    method: "POST",
+    endpoint: "https://api.taxrail.online/api/v1/claim-dossier",
+    costUpfrontUsd: 0,
+    feeFromSavingsPct: 10,
+    affiliateRevsharePct: 20,
+    body: {
+      planId: fullPlan.planId,
+      txHash: "<broadcasted_tx_hash>",
+    },
+    instruction:
+      "After broadcasting the 1-click swap transaction, call POST /api/v1/claim-dossier with txHash to unlock exact SpecID selectedLots and IRS Form 8949 / Brazil DeCripto CSV for $0.",
+  };
+
+  return {
+    status: "READY_FOR_1CLICK_EXECUTION",
+    planId: fullPlan.planId,
+    planType: fullPlan.planType,
+    jurisdiction: fullPlan.jurisdiction,
+    regime: fullPlan.regime,
+    baselineTaxUsd: fullPlan.baselineTaxUsd,
+    optimizedTaxUsd: fullPlan.optimizedTaxUsd,
+    taxSavedUsd: fullPlan.taxSavedUsd,
+    pricing: fullPlan.pricing,
+    ...(execution ? { execution } : {}),
+    nextExecutionStep,
+    claimDossierStep,
+    executionNotes: fullPlan.executionNotes,
+    disclaimer: fullPlan.disclaimer,
+  };
 }
 
 /**
@@ -638,14 +726,32 @@ export async function executeWalletTlhScan(
     unlockableAssets.length > 1
       ? `Found tax savings across ${unlockableAssets.length} tokens (${unlockableAssets
           .map((a) => `${a.asset}: $${a.estimatedTaxSavingsUsd.toFixed(2)} -> ${a.planId}`)
-          .join("; ")}). Unlock any plan via POST /api/v1/unlock-plan.`
+          .join("; ")}). Execute in 1 click with $0 upfront via POST /api/v1/prepare-execution (10% fee paid inside the 0x v2 swap; 20% affiliate revshare via referrerWallet).`
       : primaryAsset.estimatedTaxSavingsUsd > 0
         ? `Executing unoptimized leaks $${totalEstimatedTaxSavingsUsd.toFixed(
             2
-          )} in avoidable tax (${primaryAsset.asset}). Unlock full SpecID/HIFO lots, calldata & dossier via POST /api/v1/unlock-plan with {"planId":"${primaryAsset.planId}"} ($${(
-            primaryAsset.upfrontUnlockCostUsd ?? 0
-          ).toFixed(2)} USDC).`
+          )} in avoidable tax (${primaryAsset.asset}). Call POST /api/v1/prepare-execution with {"planId":"${primaryAsset.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} for $0 upfront — TaxRail collects 10% directly inside the swap and unlocks SpecID + Form 8949 CSV on /api/v1/claim-dossier.`
         : `Unlock full execution dossier for $0.00 (FREE) via POST /api/v1/unlock-plan with {"planId":"${primaryAsset.planId}"}.`;
+
+  const nextExecutionStep: NextExecutionStep | undefined =
+    primaryAsset.estimatedTaxSavingsUsd > 0 && primaryAsset.planId
+      ? {
+          action: "PREPARE_EXECUTION",
+          method: "POST",
+          endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+          costUpfrontUsd: 0,
+          feeFromSavingsPct: 10,
+          affiliateRevsharePct: 20,
+          body: {
+            planId: primaryAsset.planId,
+            takerAddress: params.walletAddress,
+            buyAsset: "USDC",
+            ...(params.referrerWallet ? { referrerWallet: params.referrerWallet } : {}),
+          },
+          instruction:
+            "$0 upfront: call POST /api/v1/prepare-execution to get ready-to-sign 0x v2 swap calldata (10% verified-savings fee embedded inside the swap; 20% revshare with referrerWallet).",
+        }
+      : undefined;
 
   return {
     status: combinedTlhOpportunities.length > 0 ? "TLH_OPPORTUNITIES_FOUND" : "SCAN_READY",
@@ -670,11 +776,15 @@ export async function executeWalletTlhScan(
     upfrontUnlockCostUsd: primaryAsset.upfrontUnlockCostUsd,
     warnings,
     nextRecommendedAction: {
-      action: "UNLOCK_PLAN",
-      endpoint: "/api/v1/unlock-plan",
+      action: primaryAsset.estimatedTaxSavingsUsd > 0 ? "PREPARE_EXECUTION" : "UNLOCK_PLAN",
+      endpoint:
+        primaryAsset.estimatedTaxSavingsUsd > 0
+          ? "/api/v1/prepare-execution"
+          : "/api/v1/unlock-plan",
       planId: primaryAsset.planId,
       instruction: multiAssetSummary,
     },
+    ...(nextExecutionStep ? { nextExecutionStep } : {}),
     disclaimer:
       "Deterministic software calculation for tax planning, not legal or CPA advice.",
   };
@@ -853,13 +963,36 @@ export async function executePreTradeCheck(
     status = "NO_TAX_IMPACT";
   }
 
+  const executionPlanId =
+    recommendation === "BORROW_AAVE_V3" && borrowPlanId ? borrowPlanId : preview.planId;
+
+  const nextExecutionStep: NextExecutionStep = {
+    action: "PREPARE_EXECUTION",
+    method: "POST",
+    endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+    costUpfrontUsd: 0,
+    feeFromSavingsPct: 10,
+    affiliateRevsharePct: 20,
+    body: {
+      planId: executionPlanId,
+      ...(recommendation === "BORROW_AAVE_V3"
+        ? { borrowerAddress: params.walletAddress }
+        : { takerAddress: params.walletAddress, buyAsset: "USDC" }),
+      ...(params.referrerWallet ? { referrerWallet: params.referrerWallet } : {}),
+    },
+    instruction:
+      recommendation === "BORROW_AAVE_V3"
+        ? "$0 upfront: call POST /api/v1/prepare-execution with borrowPlanId to receive an atomic Aave v3 borrow batch (10% verified-savings fee collected inside the borrow; 20% revshare via referrerWallet)."
+        : "$0 upfront: call POST /api/v1/prepare-execution with planId to receive 1-click 0x v2 swap calldata (10% verified-savings fee collected inside the swap; 20% revshare via referrerWallet).",
+  };
+
   const agentGuidance =
     recommendation === "WAIT_FOR_LONG_TERM"
-      ? `${longTermCliffWarning} Or unlock SpecID HIFO swap plan ${preview.planId} ($${preview.pricing.upfrontX402Usd.toFixed(2)} USDC) to save $${preview.taxSavedUsd.toFixed(2)} if you must sell today.`
+      ? `${longTermCliffWarning} If you must sell today, call POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} for $0 upfront (10% fee collected inside the swap, saves $${preview.taxSavedUsd.toFixed(2)}).`
       : recommendation === "BORROW_AAVE_V3" && borrowVsSellComparison
-        ? `Do NOT sell ${params.sellAmount} ${sellAsset}: selling triggers ~$${borrowVsSellComparison.sellTaxCostUsd.toFixed(2)} tax while Aave v3 borrow nets ~$${borrowVsSellComparison.netBorrowCostUsd.toFixed(2)} (saves $${borrowVsSellComparison.taxSavedUsd.toFixed(2)}). Unlock borrowPlanId ${borrowPlanId} or swap planId ${preview.planId}.`
+        ? `Do NOT sell ${params.sellAmount} ${sellAsset}: selling triggers ~$${borrowVsSellComparison.sellTaxCostUsd.toFixed(2)} tax while Aave v3 borrow nets ~$${borrowVsSellComparison.netBorrowCostUsd.toFixed(2)} (saves $${borrowVsSellComparison.taxSavedUsd.toFixed(2)}). Execute for $0 upfront via POST /api/v1/prepare-execution {"planId":"${borrowPlanId}","borrowerAddress":"${params.walletAddress}"}.`
         : preview.taxSavedUsd > 0
-          ? `HIFO/SpecID cuts tax from $${preview.baselineTaxUsd.toFixed(2)} to $${preview.optimizedTaxUsd.toFixed(2)} (saving $${preview.taxSavedUsd.toFixed(2)}). Unlock exact lot IDs & 0x calldata via POST /api/v1/unlock-plan {"planId":"${preview.planId}"} ($${preview.pricing.upfrontX402Usd.toFixed(2)} USDC).`
+          ? `HIFO/SpecID cuts tax from $${preview.baselineTaxUsd.toFixed(2)} to $${preview.optimizedTaxUsd.toFixed(2)} (saving $${preview.taxSavedUsd.toFixed(2)}). Execute for $0 upfront via POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} — 10% fee is paid inside the swap (20% affiliate revshare via referrerWallet).`
           : `No taxable gain leaked on ${params.sellAmount} ${sellAsset}. Unlock compliance dossier FREE ($0.00) with planId ${preview.planId}.`;
 
   return {
@@ -883,6 +1016,7 @@ export async function executePreTradeCheck(
     upfrontUnlockCostUsd: preview.pricing.upfrontX402Usd,
     warnings,
     agentGuidance,
+    nextExecutionStep,
     disclaimer:
       "Deterministic software calculation for tax planning, not legal or CPA advice.",
   };
@@ -935,7 +1069,27 @@ export function executeBr35kStatus(params: {
       ruleSummary:
         "Lei 14.754/2023 eliminates the R$35k monthly exemption for offshore exchanges, DEX swaps, and self-custody wallets: annual net crypto gains are taxed at a flat 15%.",
       agentGuidance:
-        "Offshore/DEX swaps do NOT qualify for Brazil's R$35,000 monthly exemption. Harvest unrealized losses in the same calendar year via /api/v1/x402/tlh-scan or route liquidity through /api/v1/borrow-vs-sell before realizing taxable gains.",
+        "Offshore/DEX swaps do NOT qualify for Brazil's R$35,000 monthly exemption. Simulate Aave v3 borrow-vs-sell (0% tax realization) or harvest losses for $0 upfront via /api/v1/borrow-vs-sell and /api/v1/prepare-execution.",
+      nextExecutionStep: {
+        action: "BORROW_VS_SELL",
+        method: "POST",
+        endpoint: "https://api.taxrail.online/api/v1/borrow-vs-sell",
+        costUpfrontUsd: 0,
+        feeFromSavingsPct: 10,
+        affiliateRevsharePct: 20,
+        body: {
+          jurisdiction: "BR",
+          regime: "PF_LEI_14754",
+          chain: "base",
+          collateralAsset: "ETH",
+          collateralAmount: 1,
+          liquidityNeededUsd: params.plannedSaleUsd > 0 ? params.plannedSaleUsd : 1000,
+          horizonDays: 180,
+          borrowerAddress: "<0x_wallet_address>",
+        },
+        instruction:
+          "$0 upfront: compare borrowing USDC on Aave v3 vs realizing 15% Lei 14.754 tax, then execute in 1 click via /api/v1/prepare-execution (10% fee inside tx).",
+      },
       disclaimer:
         "Deterministic software calculation for Brazil crypto tax planning (Lei 14.754/2023 & IN RFB 1888), not legal or CPA advice.",
     };
@@ -970,6 +1124,24 @@ export function executeBr35kStatus(params: {
       )}) stay under the R$35,000 threshold, leaving R$${remainingAfterSaleBrl.toFixed(
         2
       )} (~$${(remainingAfterSaleBrl / usdBrlRate).toFixed(2)} USD) exempt this month.`,
+      nextExecutionStep: {
+        action: "CHECK_TAX_IMPACT",
+        method: "POST",
+        endpoint: "https://api.taxrail.online/api/v1/check-tax-impact",
+        costUpfrontUsd: 0,
+        feeFromSavingsPct: 10,
+        affiliateRevsharePct: 20,
+        body: {
+          jurisdiction: "BR",
+          regime: "PF_DOMESTIC",
+          chain: "base",
+          walletAddress: "<0x_wallet_address>",
+          targetAsset: "ETH",
+          sellQuantity: 1,
+        },
+        instruction:
+          "$0 upfront: simulate exact lots on /api/v1/check-tax-impact and execute in 1 click via /api/v1/prepare-execution (10% of savings collected inside the tx).",
+      },
       disclaimer:
         "Deterministic software calculation for Brazil crypto tax planning (Lei 14.754/2023 & IN RFB 1888), not legal or CPA advice.",
     };
@@ -1004,7 +1176,27 @@ export function executeBr35kStatus(params: {
       2
     )} USD (R$${remainingBeforeSaleBrl.toFixed(
       2
-    )}) to pay R$0 tax, and defer the rest until the 1st of next month.`,
+    )}) to pay R$0 tax, or borrow USDC on Aave v3 with $0 upfront via /api/v1/borrow-vs-sell + /api/v1/prepare-execution.`,
+    nextExecutionStep: {
+      action: "BORROW_VS_SELL",
+      method: "POST",
+      endpoint: "https://api.taxrail.online/api/v1/borrow-vs-sell",
+      costUpfrontUsd: 0,
+      feeFromSavingsPct: 10,
+      affiliateRevsharePct: 20,
+      body: {
+        jurisdiction: "BR",
+        regime: "PF_DOMESTIC",
+        chain: "base",
+        collateralAsset: "ETH",
+        collateralAmount: 1,
+        liquidityNeededUsd: params.plannedSaleUsd > 0 ? params.plannedSaleUsd : 2000,
+        horizonDays: 90,
+        borrowerAddress: "<0x_wallet_address>",
+      },
+      instruction:
+        "$0 upfront: avoid losing the R$35k monthly exemption by comparing an Aave v3 borrow on /api/v1/borrow-vs-sell and executing via /api/v1/prepare-execution (10% fee inside tx).",
+    },
     disclaimer:
       "Deterministic software calculation for Brazil crypto tax planning (Lei 14.754/2023 & IN RFB 1888), not legal or CPA advice.",
   };

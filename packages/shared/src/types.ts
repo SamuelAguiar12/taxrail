@@ -338,13 +338,44 @@ export interface WalletTlhScanResult {
   upfrontUnlockCostUsd?: number;
   warnings: string[];
   nextRecommendedAction: {
-    action: "UNLOCK_PLAN" | "RUN_QUICK_OPTIMIZE" | "CHECK_TAX_IMPACT";
+    action: "UNLOCK_PLAN" | "PREPARE_EXECUTION" | "RUN_QUICK_OPTIMIZE" | "CHECK_TAX_IMPACT";
     endpoint: string;
     planId?: string;
     instruction: string;
   };
+  nextExecutionStep?: NextExecutionStep;
   disclaimer: string;
 }
+
+export interface NextExecutionStep {
+  action: "PREPARE_EXECUTION" | "CHECK_TAX_IMPACT" | "BORROW_VS_SELL" | "CLAIM_DOSSIER";
+  method: "POST";
+  endpoint: string;
+  costUpfrontUsd: 0;
+  feeFromSavingsPct: 10;
+  affiliateRevsharePct: 20;
+  body: Record<string, unknown>;
+  instruction: string;
+}
+
+export interface QuickOptimizeExecutionResult {
+  status: "READY_FOR_1CLICK_EXECUTION";
+  planId: string;
+  planType: "CRYPTO_DISPOSAL" | "BORROW_VS_SELL" | "DEDUCTIBLE_EXPENSE";
+  jurisdiction: Jurisdiction;
+  regime: TaxRegime;
+  baselineTaxUsd: number;
+  optimizedTaxUsd: number;
+  taxSavedUsd: number;
+  pricing: DynamicPricingQuote;
+  execution?: PrepareExecutionResponse;
+  nextExecutionStep: NextExecutionStep;
+  claimDossierStep: NextExecutionStep;
+  executionNotes: string[];
+  disclaimer: string;
+}
+
+export type QuickOptimizeResponse = FullTaxOptimizationPlan | QuickOptimizeExecutionResult;
 
 export interface FullTaxOptimizationPlan {
   planId: string;
@@ -403,6 +434,7 @@ export interface PreTradeCheckResult {
   upfrontUnlockCostUsd?: number;
   warnings: string[];
   agentGuidance: string;
+  nextExecutionStep?: NextExecutionStep;
   disclaimer: string;
 }
 
@@ -477,5 +509,6 @@ export interface Br35kStatusResult {
   usdBrlRate: number;
   ruleSummary: string;
   agentGuidance: string;
+  nextExecutionStep?: NextExecutionStep;
   disclaimer: string;
 }

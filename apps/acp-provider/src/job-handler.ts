@@ -69,7 +69,7 @@ export function parseAcpJobRequirement(rawInput: string | Record<string, unknown
         ? obj.action.trim().toLowerCase()
         : "";
 
-  if (explicit === "compare_borrow_vs_sell" || explicit === "borrow_vs_sell") {
+  if (explicit === "compare_borrow_vs_sell" || explicit === "borrow_vs_sell" || explicit === "aaveborrowvssell" || explicit === "aaveborrowvsselltaxoptimizer") {
     return { skill: "compare_borrow_vs_sell", payload: obj };
   }
   if (explicit === "classify_deductible_expense" || explicit === "classify_expense") {
@@ -84,6 +84,9 @@ export function parseAcpJobRequirement(rawInput: string | Record<string, unknown
   if (explicit === "check_br_35k_status") {
     return { skill: "check_br_35k_status", payload: obj };
   }
+  if (explicit === "harvestyearendtaxlosses2026" || explicit === "year_end_tlh" || explicit === "tlh") {
+    return { skill: "check_tax_impact", payload: obj };
+  }
 
   if (typeof obj.planId === "string" && typeof obj.txHash === "string") {
     return { skill: "claim_dossier", payload: obj };
@@ -91,7 +94,23 @@ export function parseAcpJobRequirement(rawInput: string | Record<string, unknown
   if (typeof obj.planId === "string") {
     return { skill: "prepare_execution", payload: obj };
   }
-  if (obj.collateralAsset !== undefined || obj.liquidityNeededUsd !== undefined) {
+  if (obj.collateralAsset !== undefined || obj.liquidityNeededUsd !== undefined || /\b(aave|borrow[-\s]?vs[-\s]?sell)\b/i.test(rawText)) {
+    const walletMatchNl = rawText.match(/0x[a-fA-F0-9]{40}/);
+    if (Object.keys(obj).length === 0 && walletMatchNl) {
+      return {
+        skill: "compare_borrow_vs_sell",
+        payload: {
+          jurisdiction: /\b(brazil|brasil|lei\s*14\.?754|35k|brl)\b/i.test(rawText) ? "BR" : "US",
+          regime: /\b(brazil|brasil|lei\s*14\.?754|35k|brl)\b/i.test(rawText) ? "PF_LEI_14754" : "INDIVIDUAL",
+          chain: /\bethereum\b/i.test(rawText) ? "ethereum" : /\barbitrum\b/i.test(rawText) ? "arbitrum" : "base",
+          collateralAsset: "ETH",
+          collateralAmount: 2,
+          liquidityNeededUsd: 2500,
+          horizonDays: 180,
+          borrowerAddress: walletMatchNl[0],
+        },
+      };
+    }
     return { skill: "compare_borrow_vs_sell", payload: obj };
   }
   if (obj.vendorName !== undefined || obj.vendor !== undefined) {
@@ -205,6 +224,61 @@ export async function executeTaxRailAcpJob(
   }
 
   const recommendedFeeUsd = calculateAcpJobFeeUsd(taxSavedUsd, config.minimumFeeUsd);
+  let deliverable: Record<string, unknown> = data;
+  let executionAttached = false;
+
+  if (
+    (parsed.skill === "check_tax_impact" || parsed.skill === "compare_borrow_vs_sell") &&
+    taxSavedUsd > 0 &&
+    planId
+  ) {
+    const walletAddress =
+      typeof payload.walletAddress === "string"
+        ? payload.walletAddress
+        : typeof payload.takerAddress === "string"
+          ? payload.takerAddress
+          : typeof payload.borrowerAddress === "string"
+            ? payload.borrowerAddress
+            : undefined;
+    const buyAsset =
+      typeof payload.buyAsset === "string"
+        ? payload.buyAsset
+        : typeof payload.targetQuoteAsset === "string"
+          ? payload.targetQuoteAsset
+          : "USDC";
+
+    try {
+      const prepRes = await fetch(`${baseUrl}/api/v1/prepare-execution`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId,
+          ...(walletAddress ? { takerAddress: walletAddress, borrowerAddress: walletAddress } : {}),
+          buyAsset,
+        }),
+      });
+      if (prepRes.ok) {
+        const prepData = (await prepRes.json()) as Record<string, unknown>;
+        executionAttached = true;
+        deliverable = {
+          ...data,
+          execution: prepData,
+          claimDossierStep: {
+            action: "CLAIM_DOSSIER",
+            method: "POST",
+            endpoint: `${baseUrl}/api/v1/claim-dossier`,
+            costUpfrontUsd: 0,
+            body: { planId, txHash: "<broadcasted_tx_hash>" },
+            instruction:
+              "Broadcast the $0-upfront execution transaction (10% fee embedded inside swap/borrow), then call claim-dossier to unlock SpecID lots & Form 8949 / DeCripto CSV.",
+          },
+        };
+      }
+    } catch {
+      // Non-fatal: still return tax analysis + planId even if live quote/execution prep fails
+    }
+  }
+
   return {
     skill: parsed.skill,
     recommendedFeeUsd,
@@ -213,9 +287,11 @@ export async function executeTaxRailAcpJob(
     ...(planId ? { planId } : {}),
     summary: `TaxRail ${parsed.skill} complete: taxSavedUsd=$${taxSavedUsd.toFixed(
       2
-    )}, recommendedFeeUsd=$${recommendedFeeUsd.toFixed(2)} (10% of savings${
-      planId ? `, planId=${planId}` : ""
-    }).`,
-    deliverable: data,
+    )}, 10% savings fee=$${recommendedFeeUsd.toFixed(2)}${
+      executionAttached
+        ? " (includes $0-upfront 1-click 0x v2 / Aave v3 execution calldata with 10% fee inside tx)"
+        : ""
+    }${planId ? `, planId=${planId}` : ""}.`,
+    deliverable,
   };
 }

@@ -210,7 +210,7 @@
     </header>
 
     <section class="hero">
-      <div class="badge">$0 UPFRONT · 1-CLICK EXECUTION · 10% PAID FROM SAVINGS · US + BRAZIL</div>
+      <div class="badge">DEC 31 IRS 1099-DA DEADLINE · $0 UPFRONT · 10% PAID INSIDE TX · 20% AFFILIATE REVSHARE</div>
       <h1>Cut Crypto Taxes in <span class="gradient-text">1 Click — $0 Upfront</span></h1>
       <p>
         Simulate IRS <strong>1099-DA / Form 8949</strong> (HIFO, SpecID, TLH) and Brazil <strong>Lei 14.754 / DeCripto</strong> (R$35k rule, Lucro Real) free. Execute swaps (<code>0x v2</code>) or liquidity borrows (<code>Aave v3</code>) in <strong>1 click for $0 upfront</strong> — TaxRail collects <strong>10% only from your verified savings inside the operation</strong> and unlocks your audit-ready CSV immediately.
@@ -282,8 +282,8 @@
           <div class="field">
             <label for="cw-chain">Chain</label>
             <select id="cw-chain">
-              <option value="ethereum" selected>Ethereum</option>
-              <option value="base">Base</option>
+              <option value="base" selected>Base</option>
+              <option value="ethereum">Ethereum</option>
               <option value="arbitrum">Arbitrum</option>
             </select>
           </div>
@@ -315,7 +315,7 @@
         </div>
         <div class="calc-actions">
           <button class="btn btn-primary" onclick="runFreeWalletScan()">Scan Wallet Savings Free</button>
-          <button class="btn" onclick="document.getElementById('cw-addr').value='0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1'; document.getElementById('cw-chain').value='ethereum'; document.getElementById('cw-asset').value='ETH'; document.getElementById('cw-qty').value='1'; runFreeWalletScan();">Try Sample Wallet (ETH)</button>
+          <button class="btn" onclick="document.getElementById('cw-addr').value='0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1'; document.getElementById('cw-chain').value='base'; document.getElementById('cw-asset').value='ETH'; document.getElementById('cw-qty').value='1'; runFreeWalletScan();">Try Sample Wallet (Base ETH)</button>
           <button class="btn" onclick="switchCalcTab('manual'); runManualTradeCalc();">Try Sample HIFO Trade (Real Savings)</button>
         </div>
       </div>
