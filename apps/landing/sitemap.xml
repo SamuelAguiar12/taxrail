@@ -2,54 +2,60 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://taxrail.online/</loc>
-    <lastmod>2026-11-26</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/base-agent-crypto-tax.html</loc>
-    <lastmod>2026-11-26</lastmod>
+    <loc>https://taxrail.online/partners</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://taxrail.online/guides/base-agent-crypto-tax</loc>
+    <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/brazil-lei-14754-ai-agent.html</loc>
-    <lastmod>2026-11-26</lastmod>
+    <loc>https://taxrail.online/guides/brazil-lei-14754-ai-agent</loc>
+    <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/irs-1099-da-2026-deadline-checklist.html</loc>
+    <loc>https://taxrail.online/guides/irs-1099-da-2026-deadline-checklist</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/tax-loss-harvesting-base-tokens-2026.html</loc>
+    <loc>https://taxrail.online/guides/tax-loss-harvesting-base-tokens-2026</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/borrow-usdc-aave-instead-of-selling-eth-taxes.html</loc>
+    <loc>https://taxrail.online/guides/borrow-usdc-aave-instead-of-selling-eth-taxes</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/imposto-cripto-dezembro-lei-14754-isencao-35k.html</loc>
+    <loc>https://taxrail.online/guides/imposto-cripto-dezembro-lei-14754-isencao-35k</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/hifo-vs-fifo-defi-swaps-0x-base.html</loc>
+    <loc>https://taxrail.online/guides/hifo-vs-fifo-defi-swaps-0x-base</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://taxrail.online/guides/ai-agent-crypto-tax-affiliate-20-percent.html</loc>
+    <loc>https://taxrail.online/guides/ai-agent-crypto-tax-affiliate-20-percent</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>

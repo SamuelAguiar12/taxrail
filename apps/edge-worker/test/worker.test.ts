@@ -1953,5 +1953,110 @@ describe("TaxRail Edge Worker", () => {
       const unknownJson = (await unknownMethodRes.json()) as { error?: { code: number } };
       expect(unknownJson.error?.code).toBe(-32601);
     });
+
+    it("returns signUrl, redacted GET /api/v1/plan/:planId preview, and GET /api/v1/telemetry/mcp", async () => {
+      const impactRes = await app.request(
+        "/api/v1/check-tax-impact",
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({
+            jurisdiction: "US",
+            regime: "INDIVIDUAL",
+            chain: "base",
+            targetAsset: "ETH",
+            sellQuantity: 1,
+            currentPriceUsd: 3500,
+            referrerWallet: "0x1111111111111111111111111111111111111111",
+            lots: [
+              {
+                lotId: "lot_old_low",
+                asset: "ETH",
+                acquiredAt: "2023-01-10T00:00:00.000Z",
+                quantity: 1,
+                costBasisUsd: 1200,
+              },
+              {
+                lotId: "lot_new_high",
+                asset: "ETH",
+                acquiredAt: "2026-10-01T00:00:00.000Z",
+                quantity: 1,
+                costBasisUsd: 3400,
+              },
+            ],
+          }),
+        },
+        testEnv
+      );
+      expect(impactRes.status).toBe(200);
+      const impactJson = (await impactRes.json()) as {
+        planId: string;
+        signUrl?: string;
+        taxSavedUsd: number;
+      };
+      expect(impactJson.taxSavedUsd).toBeGreaterThan(0);
+      expect(impactJson.signUrl).toBe(
+        `https://taxrail.online/execute?planId=${encodeURIComponent(impactJson.planId)}&ref=${encodeURIComponent("0x1111111111111111111111111111111111111111")}`
+      );
+
+      const planRes = await app.request(`/api/v1/plan/${impactJson.planId}`, undefined, testEnv);
+      expect(planRes.status).toBe(200);
+      const planJson = (await planRes.json()) as Record<string, unknown>;
+      expect(planJson.planId).toBe(impactJson.planId);
+      expect(planJson.upfrontCostUsd).toBe(0);
+      expect(planJson.signUrl).toBe(impactJson.signUrl);
+      expect(planJson.accountingDossier).toBeUndefined();
+      expect(planJson.selectedLots).toBeUndefined();
+
+      const missingPlanRes = await app.request("/api/v1/plan/plan_nonexistent_999", undefined, testEnv);
+      expect(missingPlanRes.status).toBe(404);
+
+      const borrowRes = await app.request(
+        "/api/v1/borrow-vs-sell",
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({
+            jurisdiction: "US",
+            regime: "INDIVIDUAL",
+            chain: "base",
+            collateralAsset: "ETH",
+            collateralAmount: 3,
+            collateralPriceUsd: 3500,
+            collateralCostBasisUsd: 1200,
+            holdingDays: 180,
+            liquidityNeededUsd: 3500,
+          }),
+        },
+        testEnv
+      );
+      expect(borrowRes.status).toBe(200);
+      const borrowJson = (await borrowRes.json()) as { planId: string; signUrl?: string };
+      expect(borrowJson.signUrl).toBe(
+        `https://taxrail.online/execute?planId=${encodeURIComponent(borrowJson.planId)}`
+      );
+
+      const prepRes = await app.request(
+        "/api/v1/prepare-execution",
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ planId: impactJson.planId }),
+        },
+        testEnv
+      );
+      expect(prepRes.status).toBe(200);
+      const prepJson = (await prepRes.json()) as { signUrl?: string };
+      expect(prepJson.signUrl).toBe(impactJson.signUrl);
+
+      const telemetryRes = await app.request("/api/v1/telemetry/mcp", undefined, testEnv);
+      expect(telemetryRes.status).toBe(200);
+      const telemetryJson = (await telemetryRes.json()) as {
+        days: unknown[];
+        totals: { totalRequests: number; byMethod: Record<string, number>; byTool: Record<string, number> };
+      };
+      expect(Array.isArray(telemetryJson.days)).toBe(true);
+      expect(typeof telemetryJson.totals.totalRequests).toBe("number");
+    });
   });
 });

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Partners, Crypto CPAs &amp; Contadores: Earn 20% On-Chain Revshare | TaxRail</title>
+  <meta name="description" content="Generate $0-upfront 1-click crypto tax optimization links for your clients before Dec 31, 2026 (IRS 1099-DA &amp; Brazil Lei 14.754). Earn 20% automatic on-chain revshare via referrerWallet." />
+  <link rel="canonical" href="https://taxrail.online/partners" />
+  <style>
+    :root{--bg:#070a10;--card:#101624;--panel:#0b101b;--border:rgba(255,255,255,.1);--text:#edf2ff;--muted:#9aa7c0;--accent:#4ade80;--cyan:#38bdf8}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+    .wrap{max-width:920px;margin:0 auto;padding:28px 20px 64px}
+    a{color:var(--cyan);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .nav{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:28px;font-size:14px}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(74,222,128,.12);color:var(--accent);font-size:12px;font-weight:700;border:1px solid rgba(74,222,128,.3)}
+    h1{font-size:clamp(26px,4vw,38px);line-height:1.18;margin:12px 0 10px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;margin:20px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#041108;font-weight:800;font-size:15px;padding:12px 20px;border-radius:10px;border:none;cursor:pointer}
+    .btn:hover:not(:disabled){opacity:.92}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .btn-sec{background:var(--panel);color:var(--text);border:1px solid var(--border);font-weight:700;font-size:13px;padding:10px 14px;border-radius:10px;cursor:pointer}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+    .stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase}
+    .stat .v{font-size:21px;font-weight:800;margin-top:4px}
+    .stat .v.green{color:var(--accent)}
+    .hidden{display:none}
+    .meta{font-size:13px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="/"><strong>TaxRail</strong> · Partner &amp; CPA Portal</a>
+      <div style="display:flex;gap:16px">
+        <a href="/guides/ai-agent-crypto-tax-affiliate-20-percent">API Docs</a>
+        <a href="/#free-calculator">Public Calculator →</a>
+      </div>
+    </nav>
+
+    <span class="badge">CPAs (IRS 1099-DA) · Contadores (Lei 14.754) · DeFi Wallets</span>
+    <h1>Generate $0-Upfront Client Sign Links &amp; Earn 20% On-Chain Revshare</h1>
+    <p class="meta">Run a free tax optimization scan for any client wallet, attach your EVM <code>referrerWallet</code>, and send them a ready-to-sign 1-click checkout link. Your client pays <strong>$0 upfront</strong> (TaxRail collects 10% only from verified savings inside the tx) and your wallet receives <strong>20% of TaxRail's fee</strong> on-chain.</p>
+
+    <div class="card">
+      <h2 style="margin-top:0;font-size:20px">Client Checkout Link Generator (Live API)</h2>
+      <div class="grid">
+        <div>
+          <label for="p-ref">Your Partner Wallet (20% Revshare, 0x...)</label>
+          <input id="p-ref" type="text" placeholder="0xYourPartnerWallet..." />
+        </div>
+        <div>
+          <label for="p-client">Client EVM Wallet (0x...)</label>
+          <input id="p-client" type="text" placeholder="0xClientWallet..." />
+        </div>
+        <div>
+          <label for="p-chain">Network</label>
+          <select id="p-chain">
+            <option value="base" selected>Base Mainnet (Default)</option>
+            <option value="ethereum">Ethereum Mainnet</option>
+            <option value="arbitrum">Arbitrum One</option>
+          </select>
+        </div>
+        <div>
+          <label for="p-jur">Tax Jurisdiction</label>
+          <select id="p-jur">
+            <option value="US">US — IRS 1099-DA / Form 8949</option>
+            <option value="BR">BR — Lei 14.754 / R$35k</option>
+          </select>
+        </div>
+        <div>
+          <label for="p-flow">Optimization Strategy</label>
+          <select id="p-flow" onchange="toggleFlowFields()">
+            <option value="disposal">TLH / HIFO Swap Disposal (0x v2)</option>
+            <option value="borrow">Aave v3 Borrow USDC vs. Sell Collateral</option>
+          </select>
+        </div>
+        <div>
+          <label for="p-asset" id="p-asset-lbl">Asset to Optimize / Sell</label>
+          <input id="p-asset" type="text" value="ETH" />
+        </div>
+        <div>
+          <label for="p-amt" id="p-amt-lbl">Sell / Collateral Quantity</label>
+          <input id="p-amt" type="number" step="any" value="2" />
+        </div>
+        <div id="p-need-wrap" class="hidden">
+          <label for="p-need">USDC Liquidity Needed (USD)</label>
+          <input id="p-need" type="number" step="any" value="3000" />
+        </div>
+      </div>
+
+      <div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button id="p-gen-btn" class="btn" type="button" onclick="generatePartnerLink()">
+          Generate Client 1-Click Link ($0 Upfront)
+        </button>
+        <span id="p-status" class="meta"></span>
+      </div>
+
+      <div id="p-result" class="hidden" style="margin-top:20px;padding-top:18px;border-top:1px solid var(--border)">
+        <div class="stats">
+          <div class="stat">
+            <div class="k">Client Tax Saved</div>
+            <div class="v green" id="r-saved">$0.00</div>
+          </div>
+          <div class="stat">
+            <div class="k">TaxRail 10% Fee (In-Tx)</div>
+            <div class="v" id="r-fee">$0.00</div>
+          </div>
+          <div class="stat">
+            <div class="k">Your 20% Partner Share</div>
+            <div class="v green" id="r-share">$0.00</div>
+          </div>
+          <div class="stat">
+            <div class="k">Client Net Savings</div>
+            <div class="v green" id="r-net">$0.00</div>
+          </div>
+        </div>
+
+        <label for="r-url">1-Click Client Checkout URL</label>
+        <div style="display:flex;gap:8px;margin-bottom:14px">
+          <input id="r-url" type="text" readonly />
+          <button class="btn-sec" type="button" onclick="copyField('r-url', this)">Copy URL</button>
+        </div>
+
+        <label for="r-msg">Ready-to-Send Client Message (WhatsApp / Email)</label>
+        <textarea id="r-msg" rows="4" readonly></textarea>
+        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn-sec" type="button" onclick="copyField('r-msg', this)">Copy Client Message</button>
+          <a id="r-open" class="btn-sec" href="#" target="_blank">Preview Checkout →</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card" style="margin:0">
+        <strong>US Crypto CPAs (IRS 1099-DA)</strong>
+        <p class="meta" style="margin:8px 0 0">Help clients harvest Base/Ethereum losses and switch from FIFO to HIFO before December 31, 2026 without billing extra SaaS seats.</p>
+      </div>
+      <div class="card" style="margin:0">
+        <strong>Contadores Cripto BR (Lei 14.754)</strong>
+        <p class="meta" style="margin:8px 0 0">Aponte compensação de prejuízos ou empréstimo USDC na Aave v3 antes de 31/12 e envie o link de assinatura pronto para o cliente.</p>
+      </div>
+      <div class="card" style="margin:0">
+        <strong>DeFi Wallets &amp; AI Agents</strong>
+        <p class="meta" style="margin:8px 0 0">Pass <code>referrerWallet</code> via REST, MCP (<code>taxrail-mcp</code>), or A2A and receive <code>signUrl</code> ready to display in your UI.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "https://api.taxrail.online";
+
+    function toggleFlowFields() {
+      const isBorrow = document.getElementById("p-flow").value === "borrow";
+      document.getElementById("p-need-wrap").classList.toggle("hidden", !isBorrow);
+      document.getElementById("p-asset-lbl").textContent = isBorrow ? "Collateral Asset (e.g. ETH)" : "Asset to Optimize / Sell";
+      document.getElementById("p-amt-lbl").textContent = isBorrow ? "Collateral Quantity" : "Quantity to Optimize";
+    }
+
+    function copyField(id, btn) {
+      const el = document.getElementById(id);
+      navigator.clipboard.writeText(el.value);
+      const prev = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = prev; }, 1500);
+    }
+
+    async function generatePartnerLink() {
+      const ref = document.getElementById("p-ref").value.trim();
+      const client = document.getElementById("p-client").value.trim();
+      const chain = document.getElementById("p-chain").value;
+      const jur = document.getElementById("p-jur").value;
+      const flow = document.getElementById("p-flow").value;
+      const asset = document.getElementById("p-asset").value.trim().toUpperCase() || "ETH";
+      const amt = Number(document.getElementById("p-amt").value) || 1;
+      const need = Number(document.getElementById("p-need").value) || 3000;
+      const status = document.getElementById("p-status");
+      const btn = document.getElementById("p-gen-btn");
+
+      if (!/^0x[a-fA-F0-9]{40}$/.test(ref)) {
+        status.textContent = "Enter a valid 0x partner wallet address to attribute 20% revshare.";
+        return;
+      }
+      if (!/^0x[a-fA-F0-9]{40}$/.test(client)) {
+        status.textContent = "Enter a valid 0x client wallet address.";
+        return;
+      }
+
+      btn.disabled = true;
+      status.textContent = "Scanning client wallet & creating checkout link...";
+
+      try {
+        let data;
+        if (flow === "borrow") {
+          const res = await fetch(`${API_BASE}/api/v1/borrow-vs-sell`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              jurisdiction: jur,
+              regime: jur === "BR" ? "PF_LEI_14754" : "INDIVIDUAL",
+              chain,
+              borrowerAddress: client,
+              collateralAsset: asset,
+              collateralAmount: amt,
+              collateralPriceUsd: asset === "ETH" || asset === "WETH" ? 3200 : 100,
+              collateralCostBasisUsd: asset === "ETH" || asset === "WETH" ? 1200 : 50,
+              holdingDays: 240,
+              liquidityNeededUsd: need,
+              referrerWallet: ref,
+            }),
+          });
+          data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        } else {
+          const res = await fetch(`${API_BASE}/api/v1/check-tax-impact`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              jurisdiction: jur,
+              regime: jur === "BR" ? "PF_LEI_14754" : "INDIVIDUAL",
+              chain,
+              walletAddress: client,
+              targetAsset: asset,
+              sellQuantity: amt,
+              referrerWallet: ref,
+            }),
+          });
+          data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        const saved = Number(data.taxSavedUsd ?? 0);
+        const fee = Number(data.pricing?.operationFeeUsd ?? 0);
+        const share = Number(data.pricing?.affiliateShareUsd ?? fee * 0.2);
+        const net = Math.max(0, saved - fee);
+        const signUrl = data.signUrl || `https://taxrail.online/execute?planId=${encodeURIComponent(data.planId)}&ref=${encodeURIComponent(ref)}`;
+
+        document.getElementById("r-saved").textContent = `$${saved.toFixed(2)}`;
+        document.getElementById("r-fee").textContent = `$${fee.toFixed(2)}`;
+        document.getElementById("r-share").textContent = `$${share.toFixed(2)}`;
+        document.getElementById("r-net").textContent = `$${net.toFixed(2)}`;
+        document.getElementById("r-url").value = signUrl;
+        document.getElementById("r-open").href = signUrl;
+
+        document.getElementById("r-msg").value = jur === "BR"
+          ? `Olá! Rodei uma simulação fiscal na sua carteira (${chain.toUpperCase()}) antes de 31/12: você pode economizar cerca de US$ ${saved.toFixed(2)} em imposto (${flow === "borrow" ? "usando empréstimo USDC na Aave v3 em vez de vender" : "otimizando lotes HIFO/TLH"}). Custo antecipado é US$ 0 — a taxa de 10% só é descontada dentro da operação se você assinar. Link seguro para revisar e assinar em 1 clique: ${signUrl}`
+          : `Hi! I ran a pre-Dec 31 tax optimization check for your ${chain.toUpperCase()} wallet: this strategy saves an estimated $${saved.toFixed(2)} vs. default FIFO ($0 upfront cost—10% fee applies only from verified savings inside the tx). Review & sign in 1 click here: ${signUrl}`;
+
+        document.getElementById("p-result").classList.remove("hidden");
+        status.textContent = `Ready! Checkout valid for 24 hours (${data.planId}).`;
+      } catch (err) {
+        status.textContent = `Error: ${err && err.message ? err.message : String(err)}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

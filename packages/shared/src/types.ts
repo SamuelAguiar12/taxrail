@@ -130,6 +130,7 @@ export interface CheckTaxImpactRedactedResponse {
     paymentAsset: "USDC";
     paymentNetwork: "eip155:8453";
   };
+  signUrl?: string;
   agentGuidance?: string;
   disclaimer: string;
 }
@@ -250,6 +251,7 @@ export interface BorrowVsSellPreview {
   projectedLtvPct: number;
   liquidationWarning: string | null;
   pricing: DynamicPricingQuote;
+  signUrl?: string;
   agentGuidance?: string;
   disclaimer: string;
 }
@@ -285,6 +287,7 @@ export interface DeductibleExpensePreview {
   taxSavedUsd: number;
   complianceChecklist: string[];
   pricing: DynamicPricingQuote;
+  signUrl?: string;
   agentGuidance?: string;
   disclaimer: string;
 }
@@ -344,6 +347,7 @@ export interface WalletTlhScanResult {
     instruction: string;
   };
   nextExecutionStep?: NextExecutionStep;
+  signUrl?: string;
   disclaimer: string;
 }
 
@@ -351,6 +355,7 @@ export interface NextExecutionStep {
   action: "PREPARE_EXECUTION" | "CHECK_TAX_IMPACT" | "BORROW_VS_SELL" | "CLAIM_DOSSIER";
   method: "POST";
   endpoint: string;
+  signUrl?: string;
   costUpfrontUsd: 0;
   feeFromSavingsPct: 10;
   affiliateRevsharePct: 20;
@@ -368,6 +373,7 @@ export interface QuickOptimizeExecutionResult {
   optimizedTaxUsd: number;
   taxSavedUsd: number;
   pricing: DynamicPricingQuote;
+  signUrl?: string;
   execution?: PrepareExecutionResponse;
   nextExecutionStep: NextExecutionStep;
   claimDossierStep: NextExecutionStep;
@@ -433,6 +439,7 @@ export interface PreTradeCheckResult {
   borrowPlanId?: string;
   upfrontUnlockCostUsd?: number;
   warnings: string[];
+  signUrl?: string;
   agentGuidance: string;
   nextExecutionStep?: NextExecutionStep;
   disclaimer: string;
@@ -459,6 +466,7 @@ export interface PrepareExecutionResponse {
   treasuryWallet: string;
   affiliateWallet?: string;
   affiliateShareUsd: number;
+  signUrl?: string;
   executionPayload: {
     type: "SWAP_0X_V2" | "SWAP_JUPITER" | "AAVE_V3_BORROW_BATCH";
     swapIntent?: SwapIntentPayload;

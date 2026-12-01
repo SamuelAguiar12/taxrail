@@ -1,8 +1,8 @@
 import type { DynamicPricingQuote, FullTaxOptimizationPlan } from "@taxrail/shared";
 import type { Env } from "./env.js";
 
-/** Default TTL for generated tax optimization plans (15 minutes). */
-export const DEFAULT_PLAN_TTL_SECONDS = 900;
+/** Default TTL for generated tax optimization plans (24 hours so checkout links stay usable). */
+export const DEFAULT_PLAN_TTL_SECONDS = 86400;
 
 export interface ExecutionVerificationMeta {
   chain: "base" | "ethereum" | "arbitrum";

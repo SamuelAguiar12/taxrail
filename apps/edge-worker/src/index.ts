@@ -33,7 +33,7 @@ import {
   recordPaidReceipt,
   submitFeedback,
 } from "./feedback.js";
-import { handleMcpHttpRequest } from "./mcp.js";
+import { getMcpTelemetrySummary, handleMcpHttpRequest } from "./mcp.js";
 import {
   normalizeBorrowVsSellPayload,
   normalizeCheckTaxImpactPayload,
@@ -43,6 +43,7 @@ import {
 import { fetchSpotPriceUsd, fetchWalletLotsFromAlchemy } from "./onchain.js";
 import { createPlanStore } from "./plan-store.js";
 import {
+  buildSignUrl,
   executeBorrowVsSell,
   executeBr35kStatus,
   executeCheckTaxImpact,
@@ -1258,6 +1259,73 @@ export function createApp(): Hono<{ Bindings: Env }> {
     const reputation = await getPublicReputation(c.env);
     c.header("Cache-Control", "public, max-age=60");
     return c.json(reputation, 200);
+  });
+
+  app.get("/api/v1/plan/:planId", async (c) => {
+    const planId = c.req.param("planId")?.trim();
+    if (!planId) {
+      return c.json({ error: "planId is required" }, 400);
+    }
+
+    const planStore = createPlanStore(c.env);
+    const stored = await planStore.get(planId);
+    if (!stored) {
+      return c.json({ error: "Plan not found or expired", planId }, 404);
+    }
+
+    const { plan, pricing } = stored;
+    const chain = plan.swapIntent?.chain ?? plan.aaveActions?.chain ?? "base";
+    const colMatch = plan.aaveActions?.supplyTransaction?.description?.match(
+      /Supply\s+[\d.]+\s+(\S+)\s+collateral/
+    );
+    const asset = plan.swapIntent?.sellAsset ?? null;
+    const sellAmount = plan.swapIntent?.sellAmountDecimal
+      ? Number(plan.swapIntent.sellAmountDecimal)
+      : null;
+    const collateralAsset = colMatch ? colMatch[1]! : null;
+    const liquidityNeededUsd = plan.aaveActions?.netLiquidityUsd ?? null;
+    const summary =
+      plan.executionNotes?.[0] ??
+      (plan.planType === "BORROW_VS_SELL"
+        ? `Aave v3 borrow-vs-sell avoids $${plan.taxSavedUsd.toFixed(2)} tax.`
+        : `Optimized ${asset ?? "crypto"} disposal saves $${plan.taxSavedUsd.toFixed(2)} vs baseline.`);
+
+    return c.json(
+      {
+        planId: plan.planId,
+        planType: plan.planType,
+        jurisdiction: plan.jurisdiction,
+        regime: plan.regime,
+        chain,
+        baselineTaxUsd: plan.baselineTaxUsd,
+        optimizedTaxUsd: plan.optimizedTaxUsd,
+        taxSavedUsd: plan.taxSavedUsd,
+        upfrontCostUsd: 0,
+        operationFeeUsd: pricing.operationFeeUsd,
+        feeRatePct: pricing.feeRatePct,
+        clientNetBenefitUsd: pricing.clientNetBenefitUsd,
+        roiMultiple: pricing.roiMultiple,
+        ...(pricing.affiliateWallet ? { affiliateWallet: pricing.affiliateWallet } : {}),
+        affiliateShareUsd: pricing.affiliateShareUsd,
+        unlocked: stored.unlocked,
+        createdAt: stored.createdAt,
+        expiresAt: stored.expiresAt,
+        signUrl: buildSignUrl(plan.planId, pricing.affiliateWallet),
+        summary,
+        ...(asset ? { asset } : {}),
+        ...(sellAmount !== null && Number.isFinite(sellAmount) ? { sellAmount } : {}),
+        ...(collateralAsset ? { collateralAsset } : {}),
+        ...(liquidityNeededUsd !== null ? { liquidityNeededUsd } : {}),
+        disclaimer: plan.disclaimer,
+      },
+      200
+    );
+  });
+
+  app.get("/api/v1/telemetry/mcp", async (c) => {
+    const telemetry = await getMcpTelemetrySummary(c.env, 7);
+    c.header("Cache-Control", "public, max-age=30");
+    return c.json(telemetry, 200);
   });
 
   // Stateless Streamable HTTP MCP server

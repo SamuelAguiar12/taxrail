@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1-Click On-Chain Execution Checkout ($0 Upfront) | TaxRail</title>
+  <meta name="description" content="Review verified crypto tax savings and sign your non-custodial 0x v2 swap or Aave v3 borrow batch in 1 click. $0 upfront — 10% fee is collected only from verified savings inside the transaction." />
+  <link rel="canonical" href="https://taxrail.online/execute" />
+  <style>
+    :root{--bg:#070a10;--card:#101624;--panel:#0b101b;--border:rgba(255,255,255,.1);--text:#edf2ff;--muted:#9aa7c0;--accent:#4ade80;--cyan:#38bdf8;--warn:#fbbf24;--err:#f87171}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+    .wrap{max-width:780px;margin:0 auto;padding:28px 20px 64px}
+    a{color:var(--cyan);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .nav{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:28px;font-size:14px}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(74,222,128,.12);color:var(--accent);font-size:12px;font-weight:700;border:1px solid rgba(74,222,128,.3)}
+    h1{font-size:clamp(24px,4vw,34px);line-height:1.18;margin:12px 0 10px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;margin:18px 0}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}
+    .stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+    .stat .v{font-size:22px;font-weight:800;margin-top:4px;color:var(--text)}
+    .stat .v.green{color:var(--accent)}
+    .stat .v.cyan{color:var(--cyan)}
+    .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+    select{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px;min-width:200px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);color:#041108;font-weight:800;font-size:15px;padding:14px 22px;border-radius:12px;border:none;cursor:pointer}
+    .btn:hover:not(:disabled){opacity:.92}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .btn-sec{background:var(--panel);color:var(--text);border:1px solid var(--border);font-weight:700;font-size:14px;padding:10px 16px;border-radius:10px;cursor:pointer}
+    .status{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:14px;color:#d3dcf0;margin-top:14px;word-break:break-word}
+    .meta{font-size:13px;color:var(--muted)}
+    .hidden{display:none}
+    code{background:rgba(255,255,255,.07);padding:2px 6px;border-radius:6px;font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="/"><strong>TaxRail</strong> · 1-Click Non-Custodial Checkout</a>
+      <div style="display:flex;gap:16px">
+        <a href="/partners">For Accountants / Partners</a>
+        <a href="/#free-calculator">New Scan →</a>
+      </div>
+    </nav>
+
+    <span class="badge">$0 Upfront · Non-Custodial · 10% Verified-Savings Fee Inside Tx</span>
+    <h1>Review &amp; Sign Your Tax Optimization</h1>
+    <p class="meta">Your private keys stay in your wallet. TaxRail embeds its exact 10% verified-savings fee directly inside the executed transaction—if you do not sign, you owe $0.</p>
+
+    <div id="loading-card" class="card">
+      <strong>Loading optimization plan...</strong>
+      <p class="meta" id="loading-msg" style="margin:6px 0 0">Fetching redacted savings preview from TaxRail Edge...</p>
+    </div>
+
+    <div id="error-card" class="card hidden">
+      <strong style="color:var(--err)" id="err-title">Plan Unavailable</strong>
+      <p class="meta" id="err-msg" style="margin:8px 0 14px"></p>
+      <a class="btn" href="/#free-calculator">Run Free Wallet Scan ($0 Upfront)</a>
+    </div>
+
+    <div id="checkout-card" class="card hidden">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+        <div>
+          <span class="meta">Plan ID: <code id="co-plan-id"></code></span>
+          <span class="meta" style="margin-left:10px">Network: <strong id="co-chain" style="color:var(--text)"></strong></span>
+          <span class="meta" style="margin-left:10px">Ruleset: <strong id="co-jur" style="color:var(--text)"></strong></span>
+        </div>
+        <span class="badge" id="co-type"></span>
+      </div>
+
+      <p id="co-summary" style="margin:14px 0 4px;color:#dbeafe;font-weight:600"></p>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="k">Baseline Tax</div>
+          <div class="v" id="co-baseline">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="k">Optimized Tax</div>
+          <div class="v cyan" id="co-optimized">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="k">Tax Saved</div>
+          <div class="v green" id="co-saved">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="k">Upfront Cost</div>
+          <div class="v green">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="k">10% Fee (Inside Tx)</div>
+          <div class="v" id="co-fee">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="k">Your Net Benefit</div>
+          <div class="v green" id="co-net">$0.00</div>
+        </div>
+      </div>
+
+      <div id="co-buyasset-wrap" class="row hidden">
+        <div>
+          <label for="co-buyasset">Target Replacement Asset (0x v2 Swap)</label>
+          <select id="co-buyasset">
+            <option value="USDC">USDC (Stablecoin)</option>
+            <option value="wstETH">wstETH (Lido Staked ETH)</option>
+            <option value="cbETH">cbETH (Coinbase Staked ETH)</option>
+            <option value="WETH">WETH (Wrapped ETH)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="co-sign-btn" class="btn" type="button" onclick="executeCheckoutOneClick()">
+          Connect Wallet &amp; Sign 1-Click ($0 Upfront)
+        </button>
+      </div>
+
+      <div id="co-affiliate-note" class="meta hidden"></div>
+      <div id="co-status" class="status">Ready to sign. Connect MetaMask, Rabby, or Coinbase Wallet on the target network.</div>
+
+      <div id="co-dossier-box" class="hidden" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+        <strong style="color:var(--accent)">Execution Verified &amp; Accounting Dossier Unlocked</strong>
+        <p class="meta" id="co-tx-proof" style="margin:6px 0 12px"></p>
+        <div class="row" style="margin:0">
+          <button class="btn-sec" type="button" onclick="downloadCheckoutCsv()">Download IRS Form 8949 / DeCripto CSV</button>
+          <button class="btn-sec" type="button" onclick="downloadCheckoutJson()">Download Full JSON Dossier</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "https://api.taxrail.online";
+    const CHAIN_PARAMS = {
+      base: {
+        chainId: "0x2105",
+        chainName: "Base",
+        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+        rpcUrls: ["https://mainnet.base.org"],
+        blockExplorerUrls: ["https://basescan.org"],
+      },
+      ethereum: {
+        chainId: "0x1",
+        chainName: "Ethereum Mainnet",
+        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+        rpcUrls: ["https://eth.llamarpc.com"],
+        blockExplorerUrls: ["https://etherscan.io"],
+      },
+      arbitrum: {
+        chainId: "0xa4b1",
+        chainName: "Arbitrum One",
+        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+        rpcUrls: ["https://arb1.arbitrum.io/rpc"],
+        blockExplorerUrls: ["https://arbiscan.io"],
+      },
+    };
+
+    let activePlan = null;
+    let unlockedPlan = null;
+
+    async function ensureEvmChain(eth, chain) {
+      const target = CHAIN_PARAMS[chain] || CHAIN_PARAMS.base;
+      try {
+        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target.chainId }] });
+      } catch (err) {
+        if (err && err.code === 4902) {
+          await eth.request({ method: "wallet_addEthereumChain", params: [target] });
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    function toHexValue(raw) {
+      if (raw === undefined || raw === null || raw === "" || raw === "0") return "0x0";
+      if (typeof raw === "string" && raw.startsWith("0x")) return raw;
+      try {
+        return "0x" + BigInt(String(raw)).toString(16);
+      } catch {
+        return "0x0";
+      }
+    }
+
+    function encodeErc20ApproveMax(spender) {
+      const cleanSpender = spender.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+      return "0x095ea7b3" + cleanSpender + "f".repeat(64);
+    }
+
+    async function waitForTxReceipt(eth, txHash, maxAttempts = 60) {
+      for (let i = 0; i < maxAttempts; i++) {
+        const receipt = await eth.request({ method: "eth_getTransactionReceipt", params: [txHash] });
+        if (receipt) {
+          if (receipt.status === "0x0") throw new Error(`Transaction reverted on-chain (${txHash})`);
+          return receipt;
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      throw new Error(`Timed out waiting for confirmation (${txHash})`);
+    }
+
+    function downloadTextFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadCheckoutCsv() {
+      if (!unlockedPlan?.accountingDossier?.csvExport) return;
+      const fmt = String(unlockedPlan.accountingDossier.format || "dossier").toLowerCase();
+      downloadTextFile(`taxrail-${fmt}-${unlockedPlan.planId}.csv`, unlockedPlan.accountingDossier.csvExport, "text/csv;charset=utf-8");
+    }
+
+    function downloadCheckoutJson() {
+      if (!unlockedPlan) return;
+      downloadTextFile(`taxrail-plan-${unlockedPlan.planId}.json`, JSON.stringify(unlockedPlan, null, 2), "application/json");
+    }
+
+    async function initCheckout() {
+      const qs = new URLSearchParams(window.location.search);
+      const planId = (qs.get("planId") || "").trim();
+      const refParam = (qs.get("ref") || "").trim();
+      const buyParam = (qs.get("buyAsset") || "").trim();
+
+      if (!planId) {
+        document.getElementById("loading-card").classList.add("hidden");
+        document.getElementById("err-title").textContent = "Missing planId";
+        document.getElementById("err-msg").textContent = "Open this checkout via a TaxRail optimization link (?planId=plan_...) or run a free scan first.";
+        document.getElementById("error-card").classList.remove("hidden");
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/plan/${encodeURIComponent(planId)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          document.getElementById("loading-card").classList.add("hidden");
+          document.getElementById("err-title").textContent = res.status === 404 ? "Plan Expired or Not Found" : "Unable to Load Plan";
+          document.getElementById("err-msg").textContent = data.error || "Please generate a fresh free scan on TaxRail.";
+          document.getElementById("error-card").classList.remove("hidden");
+          return;
+        }
+
+        activePlan = data;
+        document.getElementById("loading-card").classList.add("hidden");
+        document.getElementById("checkout-card").classList.remove("hidden");
+
+        document.getElementById("co-plan-id").textContent = data.planId;
+        document.getElementById("co-chain").textContent = String(data.chain || "base").toUpperCase();
+        document.getElementById("co-jur").textContent = `${data.jurisdiction} (${data.regime})`;
+        document.getElementById("co-type").textContent = data.planType;
+        document.getElementById("co-summary").textContent = data.summary || "";
+        document.getElementById("co-baseline").textContent = `$${Number(data.baselineTaxUsd ?? 0).toFixed(2)}`;
+        document.getElementById("co-optimized").textContent = `$${Number(data.optimizedTaxUsd ?? 0).toFixed(2)}`;
+        document.getElementById("co-saved").textContent = `$${Number(data.taxSavedUsd ?? 0).toFixed(2)}`;
+        document.getElementById("co-fee").textContent = `$${Number(data.operationFeeUsd ?? 0).toFixed(2)}`;
+        document.getElementById("co-net").textContent = `$${Number(data.clientNetBenefitUsd ?? 0).toFixed(2)}`;
+
+        if (data.planType === "CRYPTO_DISPOSAL") {
+          document.getElementById("co-buyasset-wrap").classList.remove("hidden");
+          if (buyParam) {
+            const sel = document.getElementById("co-buyasset");
+            if ([...sel.options].some((o) => o.value === buyParam)) sel.value = buyParam;
+          }
+        }
+
+        const effectiveRef = data.affiliateWallet || refParam;
+        if (/^0x[a-fA-F0-9]{40}$/.test(effectiveRef)) {
+          const affEl = document.getElementById("co-affiliate-note");
+          affEl.textContent = `Partner referral active (${effectiveRef.slice(0, 6)}...${effectiveRef.slice(-4)}): 20% of TaxRail's 10% fee is shared with your partner at zero extra cost to you.`;
+          affEl.classList.remove("hidden");
+        }
+      } catch (err) {
+        document.getElementById("loading-card").classList.add("hidden");
+        document.getElementById("err-title").textContent = "Connection Error";
+        document.getElementById("err-msg").textContent = String(err);
+        document.getElementById("error-card").classList.remove("hidden");
+      }
+    }
+
+    async function executeCheckoutOneClick() {
+      if (!activePlan) return;
+      const statusEl = document.getElementById("co-status");
+      const btn = document.getElementById("co-sign-btn");
+
+      const eth = window.ethereum;
+      if (!eth || typeof eth.request !== "function") {
+        statusEl.textContent = "No Web3 wallet detected in this browser. Open this link in MetaMask, Rabby, or Coinbase Wallet mobile/extension.";
+        return;
+      }
+
+      const prevLabel = btn.textContent;
+      btn.disabled = true;
+
+      try {
+        btn.textContent = "Connecting wallet...";
+        const accounts = await eth.request({ method: "eth_requestAccounts" });
+        const fromAddress = accounts && accounts[0];
+        if (!fromAddress) {
+          statusEl.textContent = "Wallet connection cancelled.";
+          return;
+        }
+
+        const chain = activePlan.chain || "base";
+        await ensureEvmChain(eth, chain);
+
+        const buyAsset = document.getElementById("co-buyasset")?.value || "USDC";
+        btn.textContent = "Preparing $0-upfront calldata...";
+        const prepRes = await fetch(`${API_BASE}/api/v1/prepare-execution`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            planId: activePlan.planId,
+            takerAddress: fromAddress,
+            borrowerAddress: fromAddress,
+            ...(activePlan.planType === "CRYPTO_DISPOSAL" ? { buyAsset } : {}),
+          }),
+        });
+        const prep = await prepRes.json();
+        if (!prepRes.ok) {
+          statusEl.textContent = `Execution prep error (${prepRes.status}): ${prep.error || "Unable to prepare transaction."}`;
+          return;
+        }
+
+        let settlementTxHash = null;
+        let feeTxHash = null;
+
+        if (prep.executionPayload?.type === "SWAP_0X_V2") {
+          const quote = prep.executionPayload.swapIntent?.liveQuote;
+          if (!quote || !quote.transaction) {
+            statusEl.textContent = "Live 0x quote unavailable for this pair/amount on this wallet. Ensure the wallet holds the sell token balance and retry.";
+            return;
+          }
+
+          const spender = quote.allowanceTarget || (quote.issues && quote.issues.allowance && quote.issues.allowance.spender);
+          if (spender && quote.sellTokenAddress && quote.sellTokenAddress.toLowerCase() !== "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee") {
+            btn.textContent = "Approving token allowance (1/2)...";
+            const approveTx = await eth.request({
+              method: "eth_sendTransaction",
+              params: [{
+                from: fromAddress,
+                to: quote.sellTokenAddress,
+                data: encodeErc20ApproveMax(spender),
+                value: "0x0",
+              }],
+            });
+            statusEl.textContent = `Approval submitted (${approveTx}). Waiting for confirmation...`;
+            await waitForTxReceipt(eth, approveTx);
+          }
+
+          btn.textContent = "Confirm swap in wallet...";
+          const tx = quote.transaction;
+          settlementTxHash = await eth.request({
+            method: "eth_sendTransaction",
+            params: [{
+              from: fromAddress,
+              to: tx.to,
+              data: tx.data,
+              value: toHexValue(tx.value),
+              ...(tx.gas ? { gas: toHexValue(tx.gas) } : {}),
+            }],
+          });
+          btn.textContent = "Confirming swap on-chain...";
+          statusEl.textContent = `Swap submitted (${settlementTxHash}). Waiting for confirmation to unlock your CSV dossier...`;
+          await waitForTxReceipt(eth, settlementTxHash);
+        } else if (prep.executionPayload?.type === "AAVE_V3_BORROW_BATCH") {
+          const calls = prep.executionPayload.aaveActions?.atomicBatchCalls || [];
+          if (calls.length === 0) {
+            statusEl.textContent = "No Aave v3 calls generated for this plan.";
+            return;
+          }
+
+          let batched = false;
+          try {
+            btn.textContent = "Confirm 1-click Aave batch...";
+            const batchResult = await eth.request({
+              method: "wallet_sendCalls",
+              params: [{
+                version: "1.0",
+                chainId: (CHAIN_PARAMS[chain] || CHAIN_PARAMS.base).chainId,
+                from: fromAddress,
+                calls: calls.map((c) => ({ to: c.to, data: c.data, value: "0x0" })),
+              }],
+            });
+            const callId = typeof batchResult === "string" ? batchResult : batchResult?.id;
+            if (callId) {
+              btn.textContent = "Waiting for atomic batch...";
+              for (let i = 0; i < 60; i++) {
+                const st = await eth.request({ method: "wallet_getCallsStatus", params: [callId] });
+                const receiptHash = st?.receipts?.[0]?.transactionHash;
+                if (st?.status === "CONFIRMED" || receiptHash) {
+                  settlementTxHash = receiptHash;
+                  batched = true;
+                  break;
+                }
+                await new Promise((r) => setTimeout(r, 2000));
+              }
+            }
+          } catch {
+            batched = false;
+          }
+
+          if (!batched) {
+            for (let idx = 0; idx < calls.length; idx++) {
+              const call = calls[idx];
+              btn.textContent = `Step ${idx + 1}/${calls.length}: ${call.description.slice(0, 24)}...`;
+              const txHash = await eth.request({
+                method: "eth_sendTransaction",
+                params: [{
+                  from: fromAddress,
+                  to: call.to,
+                  data: call.data,
+                  value: "0x0",
+                }],
+              });
+              statusEl.textContent = `Step ${idx + 1}/${calls.length} submitted (${txHash}). Confirming...`;
+              await waitForTxReceipt(eth, txHash);
+              settlementTxHash = txHash;
+              if (call.description.toLowerCase().includes("taxrail fee")) {
+                feeTxHash = txHash;
+              }
+            }
+          }
+        }
+
+        if (!settlementTxHash) {
+          statusEl.textContent = "Transaction hash unavailable after execution.";
+          return;
+        }
+
+        btn.textContent = "Verifying on-chain & unlocking CSV...";
+        const claimRes = await fetch(`${API_BASE}/api/v1/claim-dossier`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            planId: activePlan.planId,
+            txHash: settlementTxHash,
+            chain,
+            ...(feeTxHash ? { feeTxHash } : {}),
+          }),
+        });
+        const claimJson = await claimRes.json();
+        if (!claimRes.ok) {
+          statusEl.textContent = `Dossier verification pending (${claimRes.status}): ${claimJson.error || "Retry in a few seconds."}`;
+          return;
+        }
+
+        unlockedPlan = claimJson.plan;
+        statusEl.textContent = `Executed in 1 click ($0 upfront)! Verified $${Number(claimJson.feePaidUsd ?? 0).toFixed(2)} inside the operation.`;
+        const proofEl = document.getElementById("co-tx-proof");
+        proofEl.innerHTML = claimJson.explorerUrl
+          ? `Tx verified on-chain: <a href="${claimJson.explorerUrl}" target="_blank" rel="noopener">${claimJson.settlementTx}</a>`
+          : `Tx verified on-chain: ${claimJson.settlementTx}`;
+        document.getElementById("co-dossier-box").classList.remove("hidden");
+      } catch (err) {
+        statusEl.textContent = `Execution stopped: ${err && err.message ? err.message : String(err)}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+      }
+    }
+
+    initCheckout();
+  </script>
+</body>
+</html>

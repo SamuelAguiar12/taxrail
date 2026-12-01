@@ -77,6 +77,14 @@ function resolveTreasuryWallet(env: Env): string {
 }
 
 /**
+ * Builds the hosted 1-click non-custodial wallet signing checkout URL for a TaxRail plan.
+ */
+export function buildSignUrl(planId: string, referrerWallet?: string): string {
+  const base = `https://taxrail.online/execute?planId=${encodeURIComponent(planId)}`;
+  return referrerWallet ? `${base}&ref=${encodeURIComponent(referrerWallet)}` : base;
+}
+
+/**
  * Generates deterministic, quantitative ROI guidance so autonomous AI agents can decide
  * cleanly whether to execute Step 2 (`/api/v1/unlock-plan` / `unlock_tax_plan`).
  */
@@ -87,8 +95,18 @@ export function buildAgentUpsellGuidance(params: {
   operationFeeUsd?: number;
   roiMultiple: number;
   planType: "CRYPTO_DISPOSAL" | "BORROW_VS_SELL" | "DEDUCTIBLE_EXPENSE";
+  referrerWallet?: string;
 }): string {
-  const { planId, taxSavedUsd, upfrontX402Usd, operationFeeUsd = 0, roiMultiple, planType } = params;
+  const {
+    planId,
+    taxSavedUsd,
+    upfrontX402Usd,
+    operationFeeUsd = 0,
+    roiMultiple,
+    planType,
+    referrerWallet,
+  } = params;
+  const signUrl = buildSignUrl(planId, referrerWallet);
   const deliverable =
     planType === "BORROW_VS_SELL"
       ? "Aave v3 non-custodial supply/borrow batch and accounting dossier"
@@ -109,7 +127,7 @@ export function buildAgentUpsellGuidance(params: {
       2
     )}) directly from the operation (${roiMultiple.toFixed(1)}x ROI, $${netBenefit.toFixed(
       2
-    )} net savings): call POST /api/v1/prepare-execution with {"planId":"${planId}"}, sign the 1-click tx, then call POST /api/v1/claim-dossier to unlock ${deliverable} — or unlock dossier-only via POST /api/v1/unlock-plan ($${upfrontX402Usd.toFixed(
+    )} net savings). Human 1-click sign link: ${signUrl} — or call POST /api/v1/prepare-execution with {"planId":"${planId}"}, sign the tx, then call POST /api/v1/claim-dossier to unlock ${deliverable} — or unlock dossier-only via POST /api/v1/unlock-plan ($${upfrontX402Usd.toFixed(
       2
     )} x402 Base USDC).`;
   }
@@ -290,6 +308,7 @@ export async function executeCheckTaxImpact(
 
   return {
     ...redacted,
+    signUrl: buildSignUrl(redacted.planId, request.referrerWallet),
     agentGuidance: buildAgentUpsellGuidance({
       planId: redacted.planId,
       taxSavedUsd: redacted.taxSavedUsd,
@@ -297,6 +316,7 @@ export async function executeCheckTaxImpact(
       operationFeeUsd: pricing.operationFeeUsd,
       roiMultiple: pricing.roiMultiple,
       planType: "CRYPTO_DISPOSAL",
+      referrerWallet: request.referrerWallet,
     }),
   };
 }
@@ -349,10 +369,12 @@ export async function executeQuickOptimize(
     // Non-fatal: still return redacted optimization summary + $0-upfront execution instructions
   }
 
+  const signUrl = buildSignUrl(fullPlan.planId, request.referrerWallet);
   const nextExecutionStep: NextExecutionStep = {
     action: "PREPARE_EXECUTION",
     method: "POST",
     endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+    signUrl,
     costUpfrontUsd: 0,
     feeFromSavingsPct: 10,
     affiliateRevsharePct: 20,
@@ -363,7 +385,7 @@ export async function executeQuickOptimize(
       ...(request.referrerWallet ? { referrerWallet: request.referrerWallet } : {}),
     },
     instruction:
-      "$0 upfront: broadcast the returned execution payload (or call POST /api/v1/prepare-execution) so TaxRail's 10% verified-savings fee is collected natively inside the swap. Pass referrerWallet to earn 20% affiliate revshare.",
+      `$0 upfront: share signUrl (${signUrl}) with the user for 1-click wallet signing, or broadcast the returned execution payload so TaxRail's 10% verified-savings fee is collected natively inside the swap.`,
   };
 
   const claimDossierStep: NextExecutionStep = {
@@ -391,6 +413,7 @@ export async function executeQuickOptimize(
     optimizedTaxUsd: fullPlan.optimizedTaxUsd,
     taxSavedUsd: fullPlan.taxSavedUsd,
     pricing: fullPlan.pricing,
+    signUrl,
     ...(execution ? { execution } : {}),
     nextExecutionStep,
     claimDossierStep,
@@ -483,6 +506,7 @@ export async function executeBorrowVsSell(
 
   return {
     ...preview,
+    signUrl: buildSignUrl(preview.planId, input.referrerWallet),
     agentGuidance: buildAgentUpsellGuidance({
       planId: preview.planId,
       taxSavedUsd: preview.taxSavedUsd,
@@ -490,6 +514,7 @@ export async function executeBorrowVsSell(
       operationFeeUsd: pricing.operationFeeUsd,
       roiMultiple: pricing.roiMultiple,
       planType: "BORROW_VS_SELL",
+      referrerWallet: input.referrerWallet,
     }),
   };
 }
@@ -733,12 +758,17 @@ export async function executeWalletTlhScan(
           )} in avoidable tax (${primaryAsset.asset}). Call POST /api/v1/prepare-execution with {"planId":"${primaryAsset.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} for $0 upfront — TaxRail collects 10% directly inside the swap and unlocks SpecID + Form 8949 CSV on /api/v1/claim-dossier.`
         : `Unlock full execution dossier for $0.00 (FREE) via POST /api/v1/unlock-plan with {"planId":"${primaryAsset.planId}"}.`;
 
+  const primarySignUrl = primaryAsset.planId
+    ? buildSignUrl(primaryAsset.planId, params.referrerWallet)
+    : undefined;
+
   const nextExecutionStep: NextExecutionStep | undefined =
     primaryAsset.estimatedTaxSavingsUsd > 0 && primaryAsset.planId
       ? {
           action: "PREPARE_EXECUTION",
           method: "POST",
           endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+          signUrl: primarySignUrl,
           costUpfrontUsd: 0,
           feeFromSavingsPct: 10,
           affiliateRevsharePct: 20,
@@ -749,7 +779,7 @@ export async function executeWalletTlhScan(
             ...(params.referrerWallet ? { referrerWallet: params.referrerWallet } : {}),
           },
           instruction:
-            "$0 upfront: call POST /api/v1/prepare-execution to get ready-to-sign 0x v2 swap calldata (10% verified-savings fee embedded inside the swap; 20% revshare with referrerWallet).",
+            `$0 upfront: send signUrl (${primarySignUrl}) for 1-click wallet signing, or call POST /api/v1/prepare-execution to get 0x v2 swap calldata (10% verified-savings fee embedded inside the swap; 20% revshare with referrerWallet).`,
         }
       : undefined;
 
@@ -785,6 +815,7 @@ export async function executeWalletTlhScan(
       instruction: multiAssetSummary,
     },
     ...(nextExecutionStep ? { nextExecutionStep } : {}),
+    ...(primarySignUrl ? { signUrl: primarySignUrl } : {}),
     disclaimer:
       "Deterministic software calculation for tax planning, not legal or CPA advice.",
   };
@@ -965,11 +996,13 @@ export async function executePreTradeCheck(
 
   const executionPlanId =
     recommendation === "BORROW_AAVE_V3" && borrowPlanId ? borrowPlanId : preview.planId;
+  const signUrl = buildSignUrl(executionPlanId, params.referrerWallet);
 
   const nextExecutionStep: NextExecutionStep = {
     action: "PREPARE_EXECUTION",
     method: "POST",
     endpoint: "https://api.taxrail.online/api/v1/prepare-execution",
+    signUrl,
     costUpfrontUsd: 0,
     feeFromSavingsPct: 10,
     affiliateRevsharePct: 20,
@@ -982,17 +1015,17 @@ export async function executePreTradeCheck(
     },
     instruction:
       recommendation === "BORROW_AAVE_V3"
-        ? "$0 upfront: call POST /api/v1/prepare-execution with borrowPlanId to receive an atomic Aave v3 borrow batch (10% verified-savings fee collected inside the borrow; 20% revshare via referrerWallet)."
-        : "$0 upfront: call POST /api/v1/prepare-execution with planId to receive 1-click 0x v2 swap calldata (10% verified-savings fee collected inside the swap; 20% revshare via referrerWallet).",
+        ? `$0 upfront: open ${signUrl} to sign in 1 click, or call POST /api/v1/prepare-execution with borrowPlanId to receive an atomic Aave v3 borrow batch.`
+        : `$0 upfront: open ${signUrl} to sign in 1 click, or call POST /api/v1/prepare-execution with planId to receive 1-click 0x v2 swap calldata.`,
   };
 
   const agentGuidance =
     recommendation === "WAIT_FOR_LONG_TERM"
-      ? `${longTermCliffWarning} If you must sell today, call POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} for $0 upfront (10% fee collected inside the swap, saves $${preview.taxSavedUsd.toFixed(2)}).`
+      ? `${longTermCliffWarning} If you must sell today, sign in 1 click at ${signUrl} or call POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} for $0 upfront (10% fee collected inside the swap, saves $${preview.taxSavedUsd.toFixed(2)}).`
       : recommendation === "BORROW_AAVE_V3" && borrowVsSellComparison
-        ? `Do NOT sell ${params.sellAmount} ${sellAsset}: selling triggers ~$${borrowVsSellComparison.sellTaxCostUsd.toFixed(2)} tax while Aave v3 borrow nets ~$${borrowVsSellComparison.netBorrowCostUsd.toFixed(2)} (saves $${borrowVsSellComparison.taxSavedUsd.toFixed(2)}). Execute for $0 upfront via POST /api/v1/prepare-execution {"planId":"${borrowPlanId}","borrowerAddress":"${params.walletAddress}"}.`
+        ? `Do NOT sell ${params.sellAmount} ${sellAsset}: selling triggers ~$${borrowVsSellComparison.sellTaxCostUsd.toFixed(2)} tax while Aave v3 borrow nets ~$${borrowVsSellComparison.netBorrowCostUsd.toFixed(2)} (saves $${borrowVsSellComparison.taxSavedUsd.toFixed(2)}). Sign in 1 click at ${signUrl} ($0 upfront) or call POST /api/v1/prepare-execution {"planId":"${borrowPlanId}","borrowerAddress":"${params.walletAddress}"}.`
         : preview.taxSavedUsd > 0
-          ? `HIFO/SpecID cuts tax from $${preview.baselineTaxUsd.toFixed(2)} to $${preview.optimizedTaxUsd.toFixed(2)} (saving $${preview.taxSavedUsd.toFixed(2)}). Execute for $0 upfront via POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"} — 10% fee is paid inside the swap (20% affiliate revshare via referrerWallet).`
+          ? `HIFO/SpecID cuts tax from $${preview.baselineTaxUsd.toFixed(2)} to $${preview.optimizedTaxUsd.toFixed(2)} (saving $${preview.taxSavedUsd.toFixed(2)}). Sign in 1 click at ${signUrl} ($0 upfront) or call POST /api/v1/prepare-execution {"planId":"${preview.planId}","takerAddress":"${params.walletAddress}","buyAsset":"USDC"}.`
           : `No taxable gain leaked on ${params.sellAmount} ${sellAsset}. Unlock compliance dossier FREE ($0.00) with planId ${preview.planId}.`;
 
   return {
@@ -1015,6 +1048,7 @@ export async function executePreTradeCheck(
     ...(borrowPlanId ? { borrowPlanId } : {}),
     upfrontUnlockCostUsd: preview.pricing.upfrontX402Usd,
     warnings,
+    signUrl,
     agentGuidance,
     nextExecutionStep,
     disclaimer:
@@ -1317,6 +1351,7 @@ export async function executePrepareExecution(
         treasuryWallet,
         ...(pricing.affiliateWallet ? { affiliateWallet: pricing.affiliateWallet } : {}),
         affiliateShareUsd: pricing.affiliateShareUsd,
+        signUrl: buildSignUrl(plan.planId, pricing.affiliateWallet),
         executionPayload: {
           type: "AAVE_V3_BORROW_BATCH",
           aaveActions,
@@ -1420,6 +1455,7 @@ export async function executePrepareExecution(
       treasuryWallet,
       ...(pricing.affiliateWallet ? { affiliateWallet: pricing.affiliateWallet } : {}),
       affiliateShareUsd: pricing.affiliateShareUsd,
+      signUrl: buildSignUrl(plan.planId, pricing.affiliateWallet),
       executionPayload: {
         type: swapIntent.venue === "jupiter" ? "SWAP_JUPITER" : "SWAP_0X_V2",
         swapIntent,

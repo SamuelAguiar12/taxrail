@@ -533,6 +533,121 @@ export function createTaxRailMcpServer(deps: {
   return server;
 }
 
+export interface McpDailyTelemetry {
+  date: string;
+  totalRequests: number;
+  byMethod: Record<string, number>;
+  byTool: Record<string, number>;
+  updatedAt: string;
+}
+
+const MCP_TELEMETRY_TTL_SECONDS = 14 * 86400;
+
+async function recordMcpTelemetry(env: Env, request: Request): Promise<void> {
+  if (request.method !== "POST") return;
+  try {
+    const rawBody = await request.clone().json();
+    const items = Array.isArray(rawBody) ? rawBody : [rawBody];
+    const events: Array<{ method: string; tool?: string }> = [];
+
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const rpc = item as { method?: unknown; params?: { name?: unknown } };
+      const method = typeof rpc.method === "string" && rpc.method ? rpc.method : "unknown";
+      const tool =
+        method === "tools/call" && typeof rpc.params?.name === "string"
+          ? rpc.params.name
+          : undefined;
+      events.push({ method, ...(tool ? { tool } : {}) });
+      console.log(JSON.stringify({ event: "mcp_rpc", method, ...(tool ? { tool } : {}) }));
+    }
+
+    if (events.length === 0 || !env.TAXRAIL_PLANS) return;
+
+    const date = new Date().toISOString().slice(0, 10);
+    const kvKey = `telemetry:mcp:${date}`;
+    const existingRaw = await env.TAXRAIL_PLANS.get(kvKey);
+    const current: McpDailyTelemetry = existingRaw
+      ? (JSON.parse(existingRaw) as McpDailyTelemetry)
+      : { date, totalRequests: 0, byMethod: {}, byTool: {}, updatedAt: new Date().toISOString() };
+
+    for (const ev of events) {
+      current.totalRequests += 1;
+      current.byMethod[ev.method] = (current.byMethod[ev.method] ?? 0) + 1;
+      if (ev.tool) {
+        current.byTool[ev.tool] = (current.byTool[ev.tool] ?? 0) + 1;
+      }
+    }
+    current.updatedAt = new Date().toISOString();
+
+    await env.TAXRAIL_PLANS.put(kvKey, JSON.stringify(current), {
+      expirationTtl: MCP_TELEMETRY_TTL_SECONDS,
+    });
+  } catch {
+    // Telemetry must never fail or block MCP requests.
+  }
+}
+
+/**
+ * Returns aggregated MCP RPC and tool usage telemetry for the past N days from KV.
+ */
+export async function getMcpTelemetrySummary(
+  env: Env,
+  days: number = 7
+): Promise<{
+  days: McpDailyTelemetry[];
+  totals: {
+    totalRequests: number;
+    byMethod: Record<string, number>;
+    byTool: Record<string, number>;
+  };
+}> {
+  const safeDays = Math.max(1, Math.min(30, Math.floor(days)));
+  const dailyRecords: McpDailyTelemetry[] = [];
+  const byMethod: Record<string, number> = {};
+  const byTool: Record<string, number> = {};
+  let totalRequests = 0;
+
+  if (!env.TAXRAIL_PLANS) {
+    return { days: dailyRecords, totals: { totalRequests, byMethod, byTool } };
+  }
+
+  const now = Date.now();
+  const keys = Array.from({ length: safeDays }, (_, i) =>
+    new Date(now - i * 86400 * 1000).toISOString().slice(0, 10)
+  );
+
+  const rawValues = await Promise.all(
+    keys.map((d) => env.TAXRAIL_PLANS!.get(`telemetry:mcp:${d}`).catch(() => null))
+  );
+
+  for (const raw of rawValues) {
+    if (!raw) continue;
+    try {
+      const rec = JSON.parse(raw) as McpDailyTelemetry;
+      dailyRecords.push(rec);
+      totalRequests += rec.totalRequests ?? 0;
+      for (const [m, count] of Object.entries(rec.byMethod ?? {})) {
+        byMethod[m] = (byMethod[m] ?? 0) + count;
+      }
+      for (const [t, count] of Object.entries(rec.byTool ?? {})) {
+        byTool[t] = (byTool[t] ?? 0) + count;
+      }
+    } catch {
+      // Ignore malformed telemetry entry
+    }
+  }
+
+  return {
+    days: dailyRecords,
+    totals: {
+      totalRequests,
+      byMethod,
+      byTool,
+    },
+  };
+}
+
 /**
  * Handles stateless Streamable HTTP MCP requests (`GET`/`POST`/`DELETE /mcp`)
  * across both MCP 2026-07-28 (`server/discover` per-request envelope) and 2025-era (`initialize`)
@@ -542,6 +657,8 @@ export async function handleMcpHttpRequest(
   request: Request,
   deps: { planStore: PlanStore; env: Env }
 ): Promise<Response> {
+  await recordMcpTelemetry(deps.env, request);
+
   const factory = () =>
     createTaxRailMcpServer({
       planStore: deps.planStore,
