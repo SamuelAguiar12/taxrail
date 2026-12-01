@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Earn 20% On-Chain Revshare: AI Agent &amp; Wallet Affiliate API | TaxRail</title>
+  <meta name="description" content="How DeFi bots, MCP servers, ElizaOS plugins, and crypto wallets earn 20% automatic on-chain revshare by passing referrerWallet to TaxRail's $0-upfront execution API." />
+  <link rel="canonical" href="https://taxrail.online/guides/ai-agent-crypto-tax-affiliate-20-percent.html" />
+  <meta property="og:title" content="Earn 20% On-Chain Revshare: AI Agent &amp; Wallet Affiliate API" />
+  <meta property="og:description" content="Zero SaaS billing, zero API keys required. Pass referrerWallet in prepare-execution and collect 20% of TaxRail's 10% savings fee." />
+  <meta property="og:url" content="https://taxrail.online/guides/ai-agent-crypto-tax-affiliate-20-percent.html" />
+  <meta property="og:type" content="article" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Earn 20% On-Chain Revshare: AI Agent and Wallet Affiliate API",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "author": { "@type": "Organization", "name": "TaxRail", "url": "https://taxrail.online" },
+    "publisher": { "@type": "Organization", "name": "TaxRail", "url": "https://taxrail.online" },
+    "mainEntityOfPage": "https://taxrail.online/guides/ai-agent-crypto-tax-affiliate-20-percent.html"
+  }
+  </script>
+  <style>
+    :root{--bg:#070a10;--card:#101624;--border:rgba(255,255,255,.1);--text:#edf2ff;--muted:#9aa7c0;--accent:#4ade80;--cyan:#38bdf8}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+    .wrap{max-width:860px;margin:0 auto;padding:28px 20px 64px}
+    a{color:var(--cyan);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .nav{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:28px;font-size:14px}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(74,222,128,.12);color:var(--accent);font-size:12px;font-weight:700;border:1px solid rgba(74,222,128,.3)}
+    h1{font-size:clamp(26px,4vw,38px);line-height:1.18;margin:12px 0 14px}
+    h2{font-size:22px;margin:30px 0 10px}
+    p,li{color:#d3dcf0}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;margin:20px 0}
+    .cta{display:inline-block;background:var(--accent);color:#041108;font-weight:800;padding:12px 20px;border-radius:10px;margin-top:8px}
+    .cta:hover{text-decoration:none;opacity:.92}
+    pre{background:#0b101b;border:1px solid var(--border);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;color:#dbeafe}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:24px}
+    .mini{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="/"><strong>TaxRail</strong> · On-Chain Tax Engine</a>
+      <a href="/#free-calculator">Try Live Scanner →</a>
+    </nav>
+
+    <span class="badge">Developers &amp; AI Agents · 20% Revshare</span>
+    <h1>Earn 20% On-Chain Revshare: AI Agent &amp; Wallet Affiliate API</h1>
+    <p>Every DeFi agent, portfolio tracker, MCP server, and wallet can monetize December 2026 tax-loss harvesting without charging users a cent upfront. Simply pass your <code>referrerWallet</code> address to TaxRail's execution endpoint and earn <strong>20% of the 10% verified-savings fee</strong>.</p>
+
+    <div class="card">
+      <strong>Zero Friction for Users, Automatic Upside for Agents</strong>
+      <p style="margin:8px 0 12px">Because TaxRail charges <strong>$0 upfront</strong> and embeds its fee inside the <code>0x v2</code> swap or <code>Aave v3</code> borrow calldata, conversion is frictionless. Test it right now in the live scanner or integrate via npm (<code>taxrail-mcp</code>, <code>plugin-taxrail</code>) or PyPI (<code>taxrail</code>).</p>
+      <a class="cta" href="/#free-calculator">Open TaxRail Live Scanner</a>
+    </div>
+
+    <h2>1. 1-Call Integration Example (Base Mainnet)</h2>
+    <pre><code>POST https://api.taxrail.online/v1/prepare-execution
+Content-Type: application/json
+
+{
+  "walletAddress": "0xUSER_WALLET",
+  "chain": "base",
+  "strategy": "tlh_swap",
+  "referrerWallet": "0xYOUR_AGENT_TREASURY"
+}</code></pre>
+    <p>TaxRail returns verified tax savings, 1-click unsigned calldata, and attributes <strong>20% affiliate revshare</strong> to <code>0xYOUR_AGENT_TREASURY</code> upon on-chain settlement.</p>
+
+    <h2>2. Supported Agent Frameworks</h2>
+    <ul>
+      <li><strong>MCP &amp; Claude / Cursor:</strong> <code>npx -y taxrail-mcp</code></li>
+      <li><strong>ElizaOS:</strong> <code>npm i plugin-taxrail</code></li>
+      <li><strong>Virtuals ACP v2 &amp; ERC-8004:</strong> Agent ID <code>1231787</code> on Base Mainnet</li>
+      <li><strong>Python / LangChain / CrewAI:</strong> <code>pip install taxrail</code></li>
+    </ul>
+
+    <h2>3. Related Guides</h2>
+    <div class="grid">
+      <div class="mini"><a href="/guides/base-agent-crypto-tax.html"><strong>Base AI Agent Tax Architecture</strong></a><p style="margin:6px 0 0;color:var(--muted)">Technical overview of pre-trade checks and dossiers.</p></div>
+      <div class="mini"><a href="/guides/tax-loss-harvesting-base-tokens-2026.html"><strong>Base Tax-Loss Harvesting 2026</strong></a><p style="margin:6px 0 0;color:var(--muted)">Year-end TLH opportunities on Base Mainnet.</p></div>
+      <div class="mini"><a href="/guides/irs-1099-da-2026-deadline-checklist.html"><strong>IRS 1099-DA 2026 Checklist</strong></a><p style="margin:6px 0 0;color:var(--muted)">Why US wallets need pre-Dec 31 scans.</p></div>
+    </div>
+  </div>
+</body>
+</html>

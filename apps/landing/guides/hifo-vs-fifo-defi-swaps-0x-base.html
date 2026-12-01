@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HIFO vs. FIFO on DeFi Swaps: Stop Losing 15%–37% on Base &amp; Ethereum | TaxRail</title>
+  <meta name="description" content="Why default FIFO overtaxes every DEX swap on Base, Ethereum, and Arbitrum, and how TaxRail's HIFO/SpecID engine computes optimal lots with $0 upfront." />
+  <link rel="canonical" href="https://taxrail.online/guides/hifo-vs-fifo-defi-swaps-0x-base.html" />
+  <meta property="og:title" content="HIFO vs. FIFO on DeFi Swaps: Stop Losing 15%–37% on Base &amp; Ethereum" />
+  <meta property="og:description" content="Compare FIFO vs. HIFO lot selection on 0x v2 swaps and run a free Base wallet scan with $0 upfront." />
+  <meta property="og:url" content="https://taxrail.online/guides/hifo-vs-fifo-defi-swaps-0x-base.html" />
+  <meta property="og:type" content="article" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "HIFO vs. FIFO on DeFi Swaps: Stop Losing 15%–37% on Base and Ethereum",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "author": { "@type": "Organization", "name": "TaxRail", "url": "https://taxrail.online" },
+    "publisher": { "@type": "Organization", "name": "TaxRail", "url": "https://taxrail.online" },
+    "mainEntityOfPage": "https://taxrail.online/guides/hifo-vs-fifo-defi-swaps-0x-base.html"
+  }
+  </script>
+  <style>
+    :root{--bg:#070a10;--card:#101624;--border:rgba(255,255,255,.1);--text:#edf2ff;--muted:#9aa7c0;--accent:#4ade80;--cyan:#38bdf8}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+    .wrap{max-width:860px;margin:0 auto;padding:28px 20px 64px}
+    a{color:var(--cyan);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .nav{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:28px;font-size:14px}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(56,189,248,.12);color:var(--cyan);font-size:12px;font-weight:700;border:1px solid rgba(56,189,248,.3)}
+    h1{font-size:clamp(26px,4vw,38px);line-height:1.18;margin:12px 0 14px}
+    h2{font-size:22px;margin:30px 0 10px}
+    p,li{color:#d3dcf0}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;margin:20px 0}
+    .cta{display:inline-block;background:var(--accent);color:#041108;font-weight:800;padding:12px 20px;border-radius:10px;margin-top:8px}
+    .cta:hover{text-decoration:none;opacity:.92}
+    table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+    th,td{border:1px solid var(--border);padding:10px 12px;text-align:left}
+    th{background:rgba(255,255,255,.04);color:#fff}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:24px}
+    .mini{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="/"><strong>TaxRail</strong> · On-Chain Tax Engine</a>
+      <a href="/#free-calculator">Compare FIFO vs. HIFO →</a>
+    </nav>
+
+    <span class="badge">Lot Accounting · DeFi Tax Optimization</span>
+    <h1>HIFO vs. FIFO on DeFi Swaps: Stop Losing 15%–37% on Base &amp; Ethereum</h1>
+    <p>When you execute a swap on Uniswap, Aerodrome, or a <code>0x v2</code> aggregator, your wallet doesn't care which ETH lot you bought in 2021 versus last month. Tax authorities do. Using naive <strong>FIFO</strong> forces you to realize maximum capital gains first.</p>
+
+    <div class="card">
+      <strong>Check Your FIFO Overpayment in 10 Seconds ($0 Upfront)</strong>
+      <p style="margin:8px 0 12px">TaxRail reconstructs your wallet's real cost-basis lots on Base, Ethereum, and Arbitrum, compares FIFO against <strong>HIFO / SpecID</strong>, and builds a 1-click optimized execution. <strong>$0 upfront</strong>—only a 10% fee on verified savings inside the transaction.</p>
+      <a class="cta" href="/#free-calculator">Scan My Lots Free ($0 Upfront)</a>
+    </div>
+
+    <h2>1. Concrete Math: Selling 1 ETH at $3,500</h2>
+    <table>
+      <thead>
+        <tr><th>Method</th><th>Lot Selected</th><th>Taxable Gain</th><th>Est. Tax (30% Rate)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>FIFO</strong> (Oldest first)</td><td>1 ETH bought at $1,200</td><td>$2,300</td><td>$690 owed</td></tr>
+        <tr><td><strong>HIFO / SpecID</strong> (Highest basis)</td><td>1 ETH bought at $3,400</td><td>$100</td><td><strong>$30 owed ($660 saved)</strong></td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Automated Lot Proofs for Every Swap</h2>
+    <p>TaxRail pairs pre-trade simulation (<code>/v1/pre-trade-check</code>) with post-trade evidence (<code>/v1/claim-dossier</code>), giving both human traders and autonomous AI agents verifiable lot-level records ready for Form 8949.</p>
+
+    <h2>3. Related 2026 Tax Guides</h2>
+    <div class="grid">
+      <div class="mini"><a href="/guides/irs-1099-da-2026-deadline-checklist.html"><strong>IRS 1099-DA 2026 Checklist</strong></a><p style="margin:6px 0 0;color:var(--muted)">Deadlines and compliance for US wallets.</p></div>
+      <div class="mini"><a href="/guides/tax-loss-harvesting-base-tokens-2026.html"><strong>Base Tax-Loss Harvesting 2026</strong></a><p style="margin:6px 0 0;color:var(--muted)">Harvest underwater Base tokens before Dec 31.</p></div>
+      <div class="mini"><a href="/guides/borrow-usdc-aave-instead-of-selling-eth-taxes.html"><strong>Borrow USDC on Aave v3</strong></a><p style="margin:6px 0 0;color:var(--muted)">Avoid triggering a taxable disposal altogether.</p></div>
+    </div>
+  </div>
+</body>
+</html>
