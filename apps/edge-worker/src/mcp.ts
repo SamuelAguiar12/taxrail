@@ -562,7 +562,8 @@ async function recordMcpTelemetry(env: Env, request: Request): Promise<void> {
       console.log(JSON.stringify({ event: "mcp_rpc", method, ...(tool ? { tool } : {}) }));
     }
 
-    if (events.length === 0 || !env.TAXRAIL_PLANS) return;
+    const toolEvents = events.filter((ev) => ev.method === "tools/call");
+    if (toolEvents.length === 0 || !env.TAXRAIL_PLANS) return;
 
     const date = new Date().toISOString().slice(0, 10);
     const kvKey = `telemetry:mcp:${date}`;
@@ -571,7 +572,7 @@ async function recordMcpTelemetry(env: Env, request: Request): Promise<void> {
       ? (JSON.parse(existingRaw) as McpDailyTelemetry)
       : { date, totalRequests: 0, byMethod: {}, byTool: {}, updatedAt: new Date().toISOString() };
 
-    for (const ev of events) {
+    for (const ev of toolEvents) {
       current.totalRequests += 1;
       current.byMethod[ev.method] = (current.byMethod[ev.method] ?? 0) + 1;
       if (ev.tool) {
