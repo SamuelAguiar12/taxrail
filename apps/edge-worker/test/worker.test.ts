@@ -1195,6 +1195,22 @@ describe("TaxRail Edge Worker", () => {
 
   describe("Verified Agent Feedback & Public Reputation", () => {
     it("records unverified feedback privately, verifies real settlementTx on-chain receipts, deduplicates, and blocks prompt injection from public reputation", async () => {
+      // 0. OpenAPI fuzzer / minimal non-descriptive payloads return 400
+      const fuzzerRes = await app.request(
+        "/api/v1/feedback",
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({
+            rating: 1,
+            category: "PRAISE",
+            comment: "1",
+          }),
+        },
+        testEnv
+      );
+      expect(fuzzerRes.status).toBe(400);
+
       // 1. Unverified feedback is accepted (201) with verifiedPaid: false and excluded from public verifiedReviews
       const unverifiedRes = await app.request(
         "/api/v1/feedback",

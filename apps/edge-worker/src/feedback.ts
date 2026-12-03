@@ -13,7 +13,12 @@ export const FeedbackCategorySchema = z.enum([
 export const FeedbackInputSchema = z.object({
   rating: z.number().int().min(1).max(5),
   category: FeedbackCategorySchema.default("GENERAL"),
-  comment: z.string().trim().min(1).max(500),
+  comment: z
+    .string()
+    .trim()
+    .min(10, "Comment must be at least 10 characters")
+    .max(500)
+    .refine((val) => /[a-zA-ZÀ-ÿ]{3,}/.test(val), "Comment must contain descriptive text"),
   planId: z.string().trim().min(1).max(80).optional(),
   settlementTx: z
     .string()
