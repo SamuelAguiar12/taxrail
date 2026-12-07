@@ -2,6 +2,10 @@
 
 [![SamuelAguiar12/taxrail MCP server](https://glama.ai/mcp/servers/SamuelAguiar12/taxrail/badges/score.svg)](https://glama.ai/mcp/servers/SamuelAguiar12/taxrail)
 [![TaxRail MCP connector](https://glama.ai/mcp/connectors/online.taxrail.api/tax-rail/badges/score.svg)](https://glama.ai/mcp/connectors/online.taxrail.api/tax-rail)
+[![Listed on X402blockchains Registry](https://img.shields.io/badge/Listed%20on-x402--registry-22C55E)](https://github.com/X402blockchains/x402-registry/blob/main/proposals/taxrail.md)
+[![Listed on awesome-x402](https://img.shields.io/badge/Listed%20on-awesome--x402-16A34A)](https://github.com/X402blockchains/awesome-x402)
+[![ERC-8004 Base #1231787](https://img.shields.io/badge/ERC--8004%20Base-%231231787-0052FF)](https://api.taxrail.online/.well-known/erc8004.json)
+[![ClawHub clean](https://img.shields.io/badge/ClawHub-clean-10B981)](https://clawhub.ai/SamuelAguiar12/taxrail-crypto-tax)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/SamuelAguiar12/taxrail)
 [![MCP Registry v0.3.0](https://img.shields.io/badge/MCP%20Registry-v0.3.0-10B981)](https://registry.modelcontextprotocol.io/)
 [![ToolSDK Merged](https://img.shields.io/badge/ToolSDK-Merged-0EA5E9)](https://github.com/toolsdk-ai/toolsdk-mcp-registry/blob/main/packages/finance-fintech/toolsdk-remote-taxrail.json)
@@ -12,7 +16,11 @@
 
 **The Autonomous $0-Upfront Tax-Optimization Rail for Humans & AI Agents — US & Brazil**
 
-TaxRail is a non-custodial, deterministic pre-execution tax & treasury optimization layer built for traders, corporate treasuries, and autonomous AI agents. Before executing a swap, TLH rotation (`ETH → wstETH`), or liquidity borrow (`Aave v3`), TaxRail simulates the tax impact across US (`IRS 1099-DA`, `Form 8949`) and Brazilian (`Lei 14.754`, `DeCripto`, `R$ 35k`, `Lucro Real`) regimes, builds ready-to-sign 1-click execution payloads (`0x v2`, `Jupiter`, `Aave v3` atomic batch), and collects **exactly 10% of verified tax savings directly from the operation's proceeds ($0 upfront)** — with **x402 Base USDC** (`eip155:8453`) available as a dossier-only fallback via **Coinbase CDP** and **PayAI**.
+TaxRail is a non-custodial, deterministic pre-execution tax & treasury optimization layer built for traders, corporate treasuries, and autonomous AI agents. Before executing a swap, TLH rotation (`ETH → wstETH`), or liquidity borrow (`Aave v3`), TaxRail simulates the tax impact across US (`IRS 1099-DA`, `Form 8949`) and Brazilian (`Lei 14.754`, `DeCripto`, `R$ 35k`, `Lucro Real`) regimes, builds ready-to-sign 1-click execution payloads (`0x v2`, `Jupiter`, `Aave v3` atomic batch), and collects **exactly 10% of simulated tax savings directly from the operation's proceeds ($0 upfront)** — with **x402 Base USDC** (`eip155:8453`) available as a dossier-only fallback via **Coinbase CDP** and **PayAI**.
+
+> **For Builders, Agents & Crypto CPAs (`$0` Upfront + `20%` On-Chain Revshare):**
+> - **1-Click Checkout (`signUrl`):** Every preview and scan returns `https://taxrail.online/execute?planId=...` so end users sign `0x v2` / `Aave v3` transactions in 1 click without pasting raw hex calldata.
+> - **20% Automatic Affiliate Revshare:** Pass `"referrerWallet": "0xYOUR_WALLET"` in any API/MCP call — or generate ready-to-send client checkout links at **[taxrail.online/partners](https://taxrail.online/partners)** — to earn **20% of TaxRail's 10% fee** on-chain.
 
 ---
 
