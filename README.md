@@ -4,6 +4,7 @@
 [![TaxRail MCP connector](https://glama.ai/mcp/connectors/online.taxrail.api/tax-rail/badges/score.svg)](https://glama.ai/mcp/connectors/online.taxrail.api/tax-rail)
 [![Listed on X402blockchains Registry](https://img.shields.io/badge/Listed%20on-x402--registry-22C55E)](https://github.com/X402blockchains/x402-registry/blob/main/proposals/taxrail.md)
 [![Listed on awesome-x402](https://img.shields.io/badge/Listed%20on-awesome--x402-16A34A)](https://github.com/X402blockchains/awesome-x402)
+[![Wellknown · live](https://wellknown.network/agents/taxrail/badge.svg)](https://wellknown.network/agents/taxrail)
 [![ERC-8004 Base #1231787](https://img.shields.io/badge/ERC--8004%20Base-%231231787-0052FF)](https://api.taxrail.online/.well-known/erc8004.json)
 [![ClawHub clean](https://img.shields.io/badge/ClawHub-clean-10B981)](https://clawhub.ai/SamuelAguiar12/taxrail-crypto-tax)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/SamuelAguiar12/taxrail)
