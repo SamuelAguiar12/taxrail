@@ -148,6 +148,42 @@ export function buildAgentCard(env: Env, requestUrl?: string): Record<string, un
         inputModes: ["application/json"],
         outputModes: ["application/json"],
       },
+      {
+        id: "wallet_intel",
+        name: "AI Wallet Intelligence Dossier ($0.03 USDC)",
+        description:
+          "x402 / MCP endpoint (`GET|POST /api/v1/x402/wallet-intel`) combining Alchemy on-chain cost-basis & TLH metrics with Gemini 2.5 Flash executive synthesis (trader archetype, risk score, red flags, actionable next moves).",
+        tags: ["x402", "ai", "gemini", "wallet-intel", "defi", "base"],
+        inputModes: ["application/json"],
+        outputModes: ["application/json"],
+      },
+      {
+        id: "token_audit",
+        name: "Pre-Trade Token Contract & Liquidity Audit ($0.02 USDC)",
+        description:
+          "x402 / MCP endpoint (`GET|POST /api/v1/x402/token-audit`) inspecting EVM bytecode, EIP-1167/EIP-1967 proxy slots, ERC-20 metadata, and live DEX liquidity with a Gemini 2.5 Flash risk verdict.",
+        tags: ["x402", "ai", "gemini", "token-audit", "security", "base"],
+        inputModes: ["application/json"],
+        outputModes: ["application/json"],
+      },
+      {
+        id: "extract_structured",
+        name: "Structured Text/CSV-to-JSON Extraction ($0.02 USDC)",
+        description:
+          "x402 / MCP endpoint (`POST /api/v1/x402/extract-structured`) converting messy brokerage CSVs, receipts, or DeFi proposals into strict JSON schemas via Gemini 2.5 Flash with 24h edge caching.",
+        tags: ["x402", "ai", "gemini", "extraction", "json", "base"],
+        inputModes: ["application/json"],
+        outputModes: ["application/json"],
+      },
+      {
+        id: "ai_reason",
+        name: "Gemini 2.5 Flash/Pro Pay-Per-Call Reasoning ($0.01-$0.05 USDC)",
+        description:
+          "x402 / MCP endpoint (`POST /api/v1/x402/ai-reason`) providing edge-cached Gemini 2.5 Flash ($0.01) & Pro ($0.05) inference paid directly in Base USDC without a GCP API key.",
+        tags: ["x402", "ai", "gemini", "llm", "inference", "base"],
+        inputModes: ["application/json"],
+        outputModes: ["application/json"],
+      },
     ],
   };
 }
@@ -211,6 +247,10 @@ Pass \`referrerWallet\` (e.g., \`"0xYourAgentWallet"\`) in any Step 1 request to
 - **Claim Dossier After On-Chain Execution:** ${baseUrl}/api/v1/claim-dossier
 - **$0.005 Brazil R$35k & Lei 14.754 Check:** ${baseUrl}/api/v1/x402/br-35k-status?monthlySalesBrl=20000&plannedSaleUsd=2500&custodyLocation=DOMESTIC
 - **1-Step Paid Optimize ($0.10 USDC):** ${baseUrl}/api/v1/x402/optimize
+- **AI Wallet Intelligence Dossier ($0.03 USDC):** ${baseUrl}/api/v1/x402/wallet-intel?walletAddress=0x...&chain=base
+- **Pre-Trade EVM Token Audit ($0.02 USDC):** ${baseUrl}/api/v1/x402/token-audit?tokenAddress=0x...&chain=base
+- **Structured JSON Extraction ($0.02 USDC):** ${baseUrl}/api/v1/x402/extract-structured
+- **Gemini 2.5 Flash/Pro Reasoning ($0.01/$0.05 USDC):** ${baseUrl}/api/v1/x402/ai-reason
 - **Agent Feedback (FREE):** ${baseUrl}/api/v1/feedback
 - **Verified Reputation (FREE):** ${baseUrl}/api/v1/reputation
 - **Health Check:** ${baseUrl}/health
@@ -274,6 +314,12 @@ Use TaxRail **before** executing any crypto swap, rebalancing a portfolio, selli
    Call \`POST ${baseUrl}/api/v1/x402/optimize\` via x402 Base USDC to receive exact SpecID/HIFO lots, unsigned \`0x v2\` / \`Jupiter\` calldata, and Form 8949 / Lei 14.754 CSV exports in one request.
 8. **Unlock Any Step-1 \`planId\` Dossier-Only (Dynamic 10% Success Fee, $0 if $0 saved):**
    Call \`POST ${baseUrl}/api/v1/unlock-plan\` (or MCP \`unlock_tax_plan\`) with \`{ "planId": "..." }\`.
+9. **AI Wallet Intelligence ($0.03 USDC):**
+   Call \`GET ${baseUrl}/api/v1/x402/wallet-intel?walletAddress=<0x...>&chain=base\` (or MCP \`wallet_intel\`) for an Alchemy + Gemini 2.5 Flash portfolio risk & tax dossier.
+10. **Pre-Trade Token Audit ($0.02 USDC):**
+    Call \`GET ${baseUrl}/api/v1/x402/token-audit?tokenAddress=<0x...>&chain=base\` (or MCP \`token_audit\`) before buying unfamiliar tokens.
+11. **Structured Extraction ($0.02 USDC) & Pay-Per-Call Gemini Reasoning ($0.01 Flash / $0.05 Pro):**
+    Call \`POST ${baseUrl}/api/v1/x402/extract-structured\` or \`POST ${baseUrl}/api/v1/x402/ai-reason\` (or MCP \`extract_structured\` / \`ai_reason\`) via Base USDC without needing a GCP API key.
 
 ## Earn 20% Automatic Affiliate Revenue Share
 
@@ -305,10 +351,14 @@ export function buildWellKnownX402(env: Env, requestUrl?: string): Record<string
       `${baseUrl}/api/v1/x402/pre-trade-check`,
       `${baseUrl}/api/v1/x402/br-35k-status`,
       `${baseUrl}/api/v1/x402/optimize`,
+      `${baseUrl}/api/v1/x402/wallet-intel`,
+      `${baseUrl}/api/v1/x402/token-audit`,
+      `${baseUrl}/api/v1/x402/extract-structured`,
+      `${baseUrl}/api/v1/x402/ai-reason`,
       `${baseUrl}/api/v1/unlock-plan`,
     ],
     instructions:
-      "TaxRail provides $0-upfront 1-click US (IRS 1099-DA, Form 8949, HIFO/SpecID, TLH, Aave v3 borrow-vs-sell) and Brazil (Lei 14.754, DeCripto, R$35k rule, Lucro Real 34%, PIS/COFINS, IBS/CBS) crypto & corporate tax optimization. $0-upfront execution: POST /api/v1/prepare-execution -> broadcast 0x v2 / Jupiter / Aave v3 tx (exact 10% savings fee paid from operation) -> POST /api/v1/claim-dossier to unlock CSV dossiers. Micro-endpoints (x402 Base USDC): GET /api/v1/x402/tlh-scan ($0.01) for 25-token TLH scan, GET /api/v1/x402/pre-trade-check ($0.01) for swap guardrails, GET /api/v1/x402/br-35k-status ($0.005) for Brazil R$35k headroom, POST /api/v1/x402/optimize ($0.10) for 1-step optimization, or POST /api/v1/unlock-plan for dossier-only/corporate expense unlocks. Pass referrerWallet to earn 20% affiliate revshare.",
+      "TaxRail provides $0-upfront 1-click US (IRS 1099-DA, Form 8949, HIFO/SpecID, TLH, Aave v3 borrow-vs-sell) and Brazil (Lei 14.754, DeCripto, R$35k rule, Lucro Real 34%, PIS/COFINS, IBS/CBS) crypto & corporate tax optimization plus Gemini 2.5 Flash/Pro on-chain intelligence. $0-upfront execution: POST /api/v1/prepare-execution -> broadcast 0x v2 / Jupiter / Aave v3 tx (exact 10% savings fee paid from operation) -> POST /api/v1/claim-dossier to unlock CSV dossiers. Micro-endpoints (x402 Base USDC): GET /api/v1/x402/tlh-scan ($0.01), GET /api/v1/x402/pre-trade-check ($0.01), GET /api/v1/x402/br-35k-status ($0.005), POST /api/v1/x402/optimize ($0.10), GET|POST /api/v1/x402/wallet-intel ($0.03), GET|POST /api/v1/x402/token-audit ($0.02), POST /api/v1/x402/extract-structured ($0.02), POST /api/v1/x402/ai-reason ($0.01 Flash / $0.05 Pro), or POST /api/v1/unlock-plan. Pass referrerWallet to earn 20% affiliate revshare.",
   };
 }
 
@@ -697,6 +747,99 @@ export function buildOpenApiSpec(env: Env, requestUrl?: string): Record<string, 
           responses: {
             "200": { description: "Brazil R$35k exempt headroom & Lei 14.754 tax calculation" },
             "402": { description: "x402 v2 Payment Required ($0.005 USDC on Base)" },
+          },
+        },
+      },
+      "/api/v1/x402/wallet-intel": {
+        get: {
+          tags: ["x402", "wallet-scanner", "defi", "base"],
+          operationId: "getWalletIntelX402",
+          summary: "AI Wallet Intelligence Dossier combining Alchemy & Gemini 2.5 Flash ($0.03 USDC via x402 on Base)",
+          "x-payment": "x402",
+          parameters: [
+            { name: "walletAddress", in: "query", required: true, schema: { type: "string" } },
+            { name: "chain", in: "query", required: false, schema: { type: "string", enum: ["base", "ethereum", "arbitrum"] } },
+            { name: "jurisdiction", in: "query", required: false, schema: { type: "string", enum: ["US", "BR"] } },
+            { name: "referrerWallet", in: "query", required: false, schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "AI wallet intelligence dossier and deterministic metrics" },
+            "402": { description: "x402 v2 Payment Required ($0.03 USDC on Base)" },
+          },
+        },
+      },
+      "/api/v1/x402/token-audit": {
+        get: {
+          tags: ["x402", "defi", "base"],
+          operationId: "getTokenAuditX402",
+          summary: "Pre-trade EVM token contract & liquidity audit via Gemini 2.5 Flash ($0.02 USDC via x402 on Base)",
+          "x-payment": "x402",
+          parameters: [
+            { name: "tokenAddress", in: "query", required: true, schema: { type: "string" } },
+            { name: "chain", in: "query", required: false, schema: { type: "string", enum: ["base", "ethereum", "arbitrum"] } },
+          ],
+          responses: {
+            "200": { description: "Contract inspection facts & Gemini risk verdict" },
+            "402": { description: "x402 v2 Payment Required ($0.02 USDC on Base)" },
+          },
+        },
+      },
+      "/api/v1/x402/extract-structured": {
+        post: {
+          tags: ["x402", "crypto-tax", "base"],
+          operationId: "extractStructuredX402",
+          summary: "Convert messy CSV, receipt, or DeFi text into strict JSON via Gemini 2.5 Flash ($0.02 USDC via x402)",
+          "x-payment": "x402",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: { type: "string" },
+                    preset: { type: "string", enum: ["crypto_trades", "expense_receipt", "defi_proposal", "custom"] },
+                    schemaDescription: { type: "string" },
+                    targetFields: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Strict extracted JSON payload" },
+            "402": { description: "x402 v2 Payment Required ($0.02 USDC on Base)" },
+          },
+        },
+      },
+      "/api/v1/x402/ai-reason": {
+        post: {
+          tags: ["x402", "base"],
+          operationId: "aiReasonX402",
+          summary: "Pay-per-call Gemini 2.5 Flash ($0.01) & Pro ($0.05) reasoning gateway via x402 on Base",
+          "x-payment": "x402",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["prompt"],
+                  properties: {
+                    prompt: { type: "string" },
+                    tier: { type: "string", enum: ["flash", "pro"] },
+                    responseFormat: { type: "string", enum: ["json", "text"] },
+                    temperature: { type: "number" },
+                    systemPrompt: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Cached or live Gemini Flash/Pro response" },
+            "402": { description: "x402 v2 Payment Required ($0.01 or $0.05 USDC on Base)" },
           },
         },
       },

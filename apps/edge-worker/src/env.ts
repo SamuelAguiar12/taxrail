@@ -28,6 +28,16 @@ export interface Env {
   CDP_API_KEY_SECRET?: string;
   /** Optional minted ERC-8004 IdentityRegistry tokenId on Base Mainnet (0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). */
   ERC8004_AGENT_ID?: string;
+  /** Google Gemini API key (stored as Cloudflare Secret) for Flash/Pro AI reasoning & auditing. */
+  GEMINI_API_KEY?: string;
+  /** Optional override for the Flash-tier Gemini model ID (defaults to gemini-3.5-flash-lite). */
+  GEMINI_FLASH_MODEL?: string;
+  /** Optional override for the Pro-tier Gemini model ID (defaults to gemini-3.8-flash). */
+  GEMINI_PRO_MODEL?: string;
+  /** Shared bearer token between TaxRail Edge and TaxRail ACP Provider for internal zero-fee calls & Evaluator checks. */
+  INTERNAL_SERVICE_TOKEN?: string;
+  /** Optional safety cap on daily Gemini API calls per isolate (defaults to 500). */
+  GEMINI_DAILY_MAX_CALLS?: string;
 }
 
 export const DEFAULT_PAY_TO_ADDRESS = "0x0202e70990d90325A1Dca322C91471Be774E4B6f";

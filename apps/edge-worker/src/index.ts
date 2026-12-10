@@ -7,7 +7,7 @@ import {
   SupportedChainSchema,
   UnlockPlanInputSchema,
 } from "@taxrail/shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import type { z } from "zod";
 import {
@@ -55,8 +55,20 @@ import {
   executeWalletTlhScan,
 } from "./service.js";
 import {
+  executeAcpEvaluate,
+  executeAiReason,
+  executeExtractStructured,
+  executeTokenAudit,
+  executeWalletIntel,
+} from "./ai-service.js";
+import {
   buildQuickOptimizeProbePaymentRequired,
   buildUnlockProbePaymentRequired,
+  authorizeAiReasonPayment,
+  authorizeExtractStructuredPayment,
+  authorizeTokenAuditPayment,
+  authorizeWalletIntelPayment,
+  type DeferredX402AuthResult,
   verifyBr35kStatusPayment,
   verifyPreTradeCheckPayment,
   verifyQuickOptimizePayment,
@@ -201,6 +213,10 @@ export function createApp(): Hono<{ Bindings: Env }> {
         openapi: `${baseUrl}/openapi.json`,
         preTradeCheck: `${baseUrl}/api/v1/x402/pre-trade-check`,
         br35kStatus: `${baseUrl}/api/v1/x402/br-35k-status`,
+        walletIntel: `${baseUrl}/api/v1/x402/wallet-intel`,
+        tokenAudit: `${baseUrl}/api/v1/x402/token-audit`,
+        extractStructured: `${baseUrl}/api/v1/x402/extract-structured`,
+        aiReason: `${baseUrl}/api/v1/x402/ai-reason`,
         prepareExecution: `${baseUrl}/api/v1/prepare-execution`,
         claimDossier: `${baseUrl}/api/v1/claim-dossier`,
         feedback: `${baseUrl}/api/v1/feedback`,
@@ -1229,6 +1245,303 @@ export function createApp(): Hono<{ Bindings: Env }> {
       c.header("PAYMENT-RESPONSE", paymentResult.paymentResponseHeader);
     }
     return c.json(statusResult, 200);
+  });
+
+  async function readOptionalJsonBody(request: Request): Promise<Record<string, unknown>> {
+    if (request.method !== "POST") return {};
+    try {
+      const parsed = await request.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore empty or malformed JSON on optional POST bodies; input validation handles required fields
+    }
+    return {};
+  }
+
+  async function finalizeDeferredAiResponse<T extends { ok: true }>(params: {
+    c: Context<{ Bindings: Env }>;
+    auth: Extract<DeferredX402AuthResult, { status: "authorized" }>;
+    result: T | { ok: false; status: 400 | 502 | 503; code: string; error: string };
+    tier:
+      | "WALLET_INTEL"
+      | "TOKEN_AUDIT"
+      | "EXTRACT_STRUCTURED"
+      | "AI_REASON_FLASH"
+      | "AI_REASON_PRO";
+    amountUsd: number;
+    planId?: string;
+    taxSavedUsd?: number;
+  }) {
+    const { c, auth, result, tier, amountUsd, planId, taxSavedUsd } = params;
+    if (!result.ok) {
+      return c.json({ error: result.error, code: result.code }, result.status);
+    }
+
+    const settled = await auth.settle();
+    if (!settled.ok) {
+      return c.json({ error: settled.reason }, 502);
+    }
+
+    if (!auth.isInternal) {
+      await recordPaidReceipt(c.env, {
+        settlementTx: settled.settlementTx,
+        tier,
+        amountUsd,
+        ...(taxSavedUsd !== undefined ? { taxSavedUsd } : {}),
+        ...(planId ? { planId } : {}),
+      });
+    }
+
+    if (settled.paymentResponseHeader) {
+      c.header("PAYMENT-RESPONSE", settled.paymentResponseHeader);
+    }
+    return c.json(result, 200);
+  }
+
+  function respondAuthBlocked(
+    c: Context<{ Bindings: Env }>,
+    auth: Exclude<DeferredX402AuthResult, { status: "authorized" }>
+  ) {
+    if (auth.status === "settlement_failed") {
+      return c.json({ error: auth.reason ?? "x402 facilitator verification failed" }, 502);
+    }
+    c.header("PAYMENT-REQUIRED", auth.paymentRequiredHeader);
+    return c.json(
+      auth.status === "payment_required"
+        ? auth.paymentRequired
+        : {
+            error: auth.reason ?? "Invalid x402 payment payload",
+            paymentRequired: auth.paymentRequired,
+          },
+      402
+    );
+  }
+
+  // x402 $0.03 AI Wallet Intelligence Dossier (Alchemy + TaxRail + Gemini 2.5 Flash)
+  app.on(["GET", "POST"], "/api/v1/x402/wallet-intel", async (c) => {
+    const auth = await authorizeWalletIntelPayment({
+      paymentHeader: c.req.header("PAYMENT-SIGNATURE") ?? c.req.header("X-PAYMENT") ?? null,
+      authHeader: c.req.header("Authorization") ?? null,
+      env: c.env,
+      requestUrl: c.req.url,
+    });
+    if (auth.status !== "authorized") {
+      return respondAuthBlocked(c, auth);
+    }
+
+    const body = await readOptionalJsonBody(c.req.raw);
+    const walletAddress = (
+      c.req.query("walletAddress") ||
+      (typeof body.walletAddress === "string" ? body.walletAddress : "")
+    ).trim();
+    const chain =
+      c.req.query("chain") || (typeof body.chain === "string" ? body.chain : "base");
+    const jurisdiction =
+      c.req.query("jurisdiction") ||
+      (typeof body.jurisdiction === "string" ? body.jurisdiction : "US");
+    const referrerWallet =
+      c.req.query("referrerWallet") ||
+      (typeof body.referrerWallet === "string" ? body.referrerWallet : undefined);
+
+    const planStore = createPlanStore(c.env);
+    const result = await executeWalletIntel(
+      {
+        walletAddress,
+        chain,
+        jurisdiction,
+        ...(referrerWallet ? { referrerWallet } : {}),
+      },
+      { planStore, env: c.env }
+    );
+
+    return finalizeDeferredAiResponse({
+      c,
+      auth,
+      result,
+      tier: "WALLET_INTEL",
+      amountUsd: 0.03,
+      ...(result.ok && result.onChainMetrics.planId
+        ? {
+            planId: result.onChainMetrics.planId,
+            taxSavedUsd: result.onChainMetrics.estimatedTaxSavingsUsd,
+          }
+        : {}),
+    });
+  });
+
+  // x402 $0.02 Pre-Trade Token Contract & Liquidity Audit (EVM RPC + DexScreener + Gemini 2.5 Flash)
+  app.on(["GET", "POST"], "/api/v1/x402/token-audit", async (c) => {
+    const auth = await authorizeTokenAuditPayment({
+      paymentHeader: c.req.header("PAYMENT-SIGNATURE") ?? c.req.header("X-PAYMENT") ?? null,
+      authHeader: c.req.header("Authorization") ?? null,
+      env: c.env,
+      requestUrl: c.req.url,
+    });
+    if (auth.status !== "authorized") {
+      return respondAuthBlocked(c, auth);
+    }
+
+    const body = await readOptionalJsonBody(c.req.raw);
+    const tokenAddress = (
+      c.req.query("tokenAddress") ||
+      (typeof body.tokenAddress === "string" ? body.tokenAddress : "")
+    ).trim();
+    const chain =
+      c.req.query("chain") || (typeof body.chain === "string" ? body.chain : "base");
+
+    const planStore = createPlanStore(c.env);
+    const result = await executeTokenAudit(
+      { tokenAddress, chain },
+      { planStore, env: c.env }
+    );
+
+    return finalizeDeferredAiResponse({
+      c,
+      auth,
+      result,
+      tier: "TOKEN_AUDIT",
+      amountUsd: 0.02,
+    });
+  });
+
+  // x402 $0.02 Structured JSON Extraction (CSV / Receipts / DeFi Proposals -> Strict JSON)
+  app.on(["GET", "POST"], "/api/v1/x402/extract-structured", async (c) => {
+    const auth = await authorizeExtractStructuredPayment({
+      paymentHeader: c.req.header("PAYMENT-SIGNATURE") ?? c.req.header("X-PAYMENT") ?? null,
+      authHeader: c.req.header("Authorization") ?? null,
+      env: c.env,
+      requestUrl: c.req.url,
+    });
+    if (auth.status !== "authorized") {
+      return respondAuthBlocked(c, auth);
+    }
+
+    const body = await readOptionalJsonBody(c.req.raw);
+    const text =
+      c.req.query("text") ?? (typeof body.text === "string" ? body.text : "");
+    const preset =
+      c.req.query("preset") || (typeof body.preset === "string" ? body.preset : "custom");
+    const schemaDescription =
+      c.req.query("schemaDescription") ||
+      (typeof body.schemaDescription === "string" ? body.schemaDescription : undefined);
+    const targetFields = Array.isArray(body.targetFields)
+      ? body.targetFields.filter((f): f is string => typeof f === "string")
+      : undefined;
+
+    const planStore = createPlanStore(c.env);
+    const result = await executeExtractStructured(
+      {
+        text,
+        preset,
+        ...(schemaDescription ? { schemaDescription } : {}),
+        ...(targetFields ? { targetFields } : {}),
+      },
+      { planStore, env: c.env }
+    );
+
+    return finalizeDeferredAiResponse({
+      c,
+      auth,
+      result,
+      tier: "EXTRACT_STRUCTURED",
+      amountUsd: 0.02,
+    });
+  });
+
+  // x402 $0.01 (Flash) / $0.05 (Pro) Pay-per-Call Gemini Reasoning Gateway
+  app.on(["GET", "POST"], "/api/v1/x402/ai-reason", async (c) => {
+    const body = await readOptionalJsonBody(c.req.raw);
+    const rawTier = (
+      c.req.query("tier") ||
+      (typeof body.tier === "string" ? body.tier : "flash")
+    )
+      .trim()
+      .toLowerCase();
+    const tier: "flash" | "pro" = rawTier === "pro" ? "pro" : "flash";
+
+    const auth = await authorizeAiReasonPayment({
+      paymentHeader: c.req.header("PAYMENT-SIGNATURE") ?? c.req.header("X-PAYMENT") ?? null,
+      authHeader: c.req.header("Authorization") ?? null,
+      env: c.env,
+      requestUrl: c.req.url,
+      tier,
+    });
+    if (auth.status !== "authorized") {
+      return respondAuthBlocked(c, auth);
+    }
+
+    const prompt =
+      c.req.query("prompt") ?? (typeof body.prompt === "string" ? body.prompt : "");
+    const responseFormat =
+      c.req.query("responseFormat") ||
+      (typeof body.responseFormat === "string" ? body.responseFormat : "json");
+    const systemPrompt =
+      c.req.query("systemPrompt") ||
+      (typeof body.systemPrompt === "string" ? body.systemPrompt : undefined);
+    const temperature =
+      typeof body.temperature === "number" ? body.temperature : undefined;
+    const noCache = body.noCache === true;
+
+    const planStore = createPlanStore(c.env);
+    const result = await executeAiReason(
+      {
+        prompt,
+        tier,
+        responseFormat,
+        ...(systemPrompt ? { systemPrompt } : {}),
+        ...(temperature !== undefined ? { temperature } : {}),
+        ...(noCache ? { noCache: true } : {}),
+      },
+      { planStore, env: c.env }
+    );
+
+    return finalizeDeferredAiResponse({
+      c,
+      auth,
+      result,
+      tier: tier === "pro" ? "AI_REASON_PRO" : "AI_REASON_FLASH",
+      amountUsd: tier === "pro" ? 0.05 : 0.01,
+    });
+  });
+
+  // Internal Virtuals ACP v2 Evaluator endpoint (strictly protected by INTERNAL_SERVICE_TOKEN)
+  app.post("/api/v1/internal/acp-evaluate", async (c) => {
+    const expected = c.env.INTERNAL_SERVICE_TOKEN?.trim();
+    const authHeader = c.req.header("Authorization")?.trim();
+    if (!expected || authHeader !== `Bearer ${expected}`) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    const body = await readOptionalJsonBody(c.req.raw);
+    const jobId = typeof body.jobId === "string" ? body.jobId : "";
+    const jobDescription =
+      typeof body.jobDescription === "string" ? body.jobDescription : undefined;
+    const requirements =
+      typeof body.requirements === "string" ? body.requirements : undefined;
+    const deliverable =
+      typeof body.deliverable === "string"
+        ? body.deliverable
+        : body.deliverable !== undefined
+          ? JSON.stringify(body.deliverable)
+          : "";
+
+    const planStore = createPlanStore(c.env);
+    const result = await executeAcpEvaluate(
+      {
+        jobId,
+        ...(jobDescription ? { jobDescription } : {}),
+        ...(requirements ? { requirements } : {}),
+        deliverable,
+      },
+      { planStore, env: c.env }
+    );
+
+    if (!result.ok) {
+      return c.json({ error: result.error, code: result.code }, result.status);
+    }
+    return c.json(result, 200);
   });
 
   // Free Verified Agent Feedback & Public Reputation Loop

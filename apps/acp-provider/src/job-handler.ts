@@ -2,7 +2,14 @@ export interface AcpTaxRailConfig {
   baseUrl?: string;
   referrerWallet?: string;
   minimumFeeUsd?: number;
+  internalServiceToken?: string;
 }
+
+export type AcpAiSkill =
+  | "wallet_intel"
+  | "token_audit"
+  | "extract_structured"
+  | "ai_reason";
 
 export interface AcpParsedJobRequest {
   skill:
@@ -11,7 +18,8 @@ export interface AcpParsedJobRequest {
     | "classify_deductible_expense"
     | "prepare_execution"
     | "claim_dossier"
-    | "check_br_35k_status";
+    | "check_br_35k_status"
+    | AcpAiSkill;
   payload: Record<string, unknown>;
 }
 
@@ -40,6 +48,52 @@ export function calculateAcpJobFeeUsd(
   const safeSaved = Math.max(0, Number.isFinite(taxSavedUsd) ? taxSavedUsd : 0);
   const tenPct = Number((safeSaved * 0.1).toFixed(2));
   return Math.max(minimumFeeUsd, tenPct);
+}
+
+/**
+ * Returns fixed upfront USDC escrow quotes for the 4 AI/intelligence skills so the Provider
+ * can call `setBudget()` on `open` jobs with ZERO Gemini API tokens burned prior to funding.
+ */
+export function getFixedQuoteForAiSkill(
+  skill: AcpParsedJobRequest["skill"],
+  payload: Record<string, unknown>
+): { feeUsd: number; summary: string } | null {
+  switch (skill) {
+    case "wallet_intel":
+      return {
+        feeUsd: 0.3,
+        summary: "AI Wallet Intelligence Dossier (Alchemy + TaxRail + Gemini 2.5 Flash)",
+      };
+    case "token_audit":
+      return {
+        feeUsd: 0.25,
+        summary: "Pre-Trade EVM Token Contract & DEX Liquidity Audit (RPC + DexScreener + Gemini 2.5 Flash)",
+      };
+    case "extract_structured":
+      return {
+        feeUsd: 0.15,
+        summary: "Structured JSON Extraction from CSV/Receipts/DeFi Text (Gemini 2.5 Flash)",
+      };
+    case "ai_reason": {
+      const isPro =
+        typeof payload.tier === "string" && payload.tier.trim().toLowerCase() === "pro";
+      return {
+        feeUsd: isPro ? 0.4 : 0.15,
+        summary: `Gemini 2.5 ${isPro ? "Pro" : "Flash"} Reasoning & Analysis`,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function isAiSkill(skill: AcpParsedJobRequest["skill"]): skill is AcpAiSkill {
+  return (
+    skill === "wallet_intel" ||
+    skill === "token_audit" ||
+    skill === "extract_structured" ||
+    skill === "ai_reason"
+  );
 }
 
 /**
@@ -84,8 +138,30 @@ export function parseAcpJobRequirement(rawInput: string | Record<string, unknown
   if (explicit === "check_br_35k_status") {
     return { skill: "check_br_35k_status", payload: obj };
   }
+  if (explicit === "wallet_intel" || explicit === "wallet_intelligence") {
+    return { skill: "wallet_intel", payload: obj };
+  }
+  if (explicit === "token_audit" || explicit === "audit_token") {
+    return { skill: "token_audit", payload: obj };
+  }
+  if (explicit === "extract_structured" || explicit === "extract_json") {
+    return { skill: "extract_structured", payload: obj };
+  }
+  if (explicit === "ai_reason" || explicit === "gemini_reason") {
+    return { skill: "ai_reason", payload: obj };
+  }
   if (explicit === "harvestyearendtaxlosses2026" || explicit === "year_end_tlh" || explicit === "tlh") {
     return { skill: "check_tax_impact", payload: obj };
+  }
+
+  if (typeof obj.tokenAddress === "string") {
+    return { skill: "token_audit", payload: obj };
+  }
+  if (typeof obj.text === "string" && (obj.preset !== undefined || obj.schemaDescription !== undefined || obj.targetFields !== undefined)) {
+    return { skill: "extract_structured", payload: obj };
+  }
+  if (typeof obj.prompt === "string") {
+    return { skill: "ai_reason", payload: obj };
   }
 
   if (typeof obj.planId === "string" && typeof obj.txHash === "string") {
@@ -146,6 +222,39 @@ export function parseAcpJobRequirement(rawInput: string | Record<string, unknown
       : "base";
 
   if (Object.keys(obj).length === 0) {
+    if (walletMatch && /\b(token\s+audit|audit\s+token|rug\s*pull|honeypot|contract\s+audit)\b/i.test(rawText)) {
+      return {
+        skill: "token_audit",
+        payload: { tokenAddress: walletMatch[0], chain },
+      };
+    }
+    if (walletMatch && /\b(wallet\s+intel|intelligence|dossier|archetype|portfolio\s+risk)\b/i.test(rawText)) {
+      return {
+        skill: "wallet_intel",
+        payload: {
+          walletAddress: walletMatch[0],
+          chain,
+          jurisdiction: isBrazil ? "BR" : "US",
+        },
+      };
+    }
+    if (/\b(extract\s+json|parse\s+csv|structured\s+json|parse\s+receipt)\b/i.test(rawText)) {
+      return {
+        skill: "extract_structured",
+        payload: { text: rawText, preset: "custom" },
+      };
+    }
+    if (/\b(ai\s+reason|gemini\s+(?:flash|pro)|analyze\s+this|summarize)\b/i.test(rawText) && !/\b(tax|tlh|borrow|aave|swap|1099|14\.?754)\b/i.test(rawText)) {
+      return {
+        skill: "ai_reason",
+        payload: {
+          prompt: rawText,
+          tier: /\bpro\b/i.test(rawText) ? "pro" : "flash",
+          responseFormat: "json",
+        },
+      };
+    }
+
     return {
       skill: "check_tax_impact",
       payload: {
@@ -183,6 +292,10 @@ export async function executeTaxRailAcpJob(
     prepare_execution: "/api/v1/prepare-execution",
     claim_dossier: "/api/v1/claim-dossier",
     check_br_35k_status: "/api/v1/x402/br-35k-status",
+    wallet_intel: "/api/v1/x402/wallet-intel",
+    token_audit: "/api/v1/x402/token-audit",
+    extract_structured: "/api/v1/x402/extract-structured",
+    ai_reason: "/api/v1/x402/ai-reason",
   };
 
   const payload =
@@ -190,9 +303,14 @@ export async function executeTaxRailAcpJob(
       ? { ...parsed.payload, referrerWallet: config.referrerWallet }
       : parsed.payload;
 
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (isAiSkill(parsed.skill) && config.internalServiceToken?.trim()) {
+    headers.Authorization = `Bearer ${config.internalServiceToken.trim()}`;
+  }
+
   const res = await fetch(`${baseUrl}${routeMap[parsed.skill]}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(payload),
   });
 
@@ -203,6 +321,18 @@ export async function executeTaxRailAcpJob(
         typeof data.error === "string" ? data.error : JSON.stringify(data)
       }`
     );
+  }
+
+  const fixedQuote = getFixedQuoteForAiSkill(parsed.skill, payload);
+  if (fixedQuote) {
+    return {
+      skill: parsed.skill,
+      recommendedFeeUsd: fixedQuote.feeUsd,
+      feeMode: "ACP_ESCROW_USDC",
+      taxSavedUsd: 0,
+      summary: `${fixedQuote.summary} delivered.`,
+      deliverable: data,
+    };
   }
 
   const taxSavedUsd = Number(data.taxSavedUsd ?? 0) || 0;
@@ -294,4 +424,64 @@ export async function executeTaxRailAcpJob(
     }${planId ? `, planId=${planId}` : ""}.`,
     deliverable,
   };
+}
+
+export interface AcpEvaluationResult {
+  decision: "COMPLETE" | "REJECT";
+  score: number;
+  reason: string;
+  checks: string[];
+}
+
+/**
+ * Calls TaxRail Edge's internal ACP Evaluator endpoint to verify a submitted deliverable
+ * against job requirements before completing or rejecting escrow.
+ */
+export async function evaluateAcpDeliverable(params: {
+  jobId: string;
+  jobDescription?: string;
+  requirements?: string;
+  deliverable: string;
+  baseUrl?: string;
+  internalServiceToken?: string;
+}): Promise<AcpEvaluationResult> {
+  const baseUrl = (params.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (params.internalServiceToken?.trim()) {
+    headers.Authorization = `Bearer ${params.internalServiceToken.trim()}`;
+  }
+
+  const res = await fetch(`${baseUrl}/api/v1/internal/acp-evaluate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      jobId: params.jobId,
+      jobDescription: params.jobDescription ?? "",
+      requirements: params.requirements ?? "",
+      deliverable: params.deliverable,
+    }),
+  });
+
+  const data = (await res.json()) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new Error(
+      `TaxRail ACP evaluator failed (HTTP ${res.status}): ${
+        typeof data.error === "string" ? data.error : JSON.stringify(data)
+      }`
+    );
+  }
+
+  const decision = data.decision === "COMPLETE" ? "COMPLETE" : "REJECT";
+  const reason =
+    typeof data.reason === "string" && data.reason.trim()
+      ? data.reason.trim()
+      : decision === "COMPLETE"
+        ? "Deliverable verified."
+        : "Deliverable failed verification.";
+  const score = typeof data.score === "number" ? data.score : decision === "COMPLETE" ? 85 : 20;
+  const checks = Array.isArray(data.checks)
+    ? data.checks.filter((c): c is string => typeof c === "string")
+    : [];
+
+  return { decision, score, reason, checks };
 }

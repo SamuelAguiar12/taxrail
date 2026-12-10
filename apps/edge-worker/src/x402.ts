@@ -368,6 +368,89 @@ function isRetryableFacilitatorFailure(reason?: string): boolean {
   );
 }
 
+async function verifyPaymentWithFacilitators(params: {
+  paymentPayload: PaymentPayload;
+  requirements: PaymentRequirements;
+  env: Env;
+}): Promise<
+  | { ok: true; facilitator: HTTPFacilitatorClient }
+  | { ok: false; kind: "invalid_payment" | "settlement_failed"; reason: string }
+> {
+  const { paymentPayload, requirements, env } = params;
+  const clients = buildFacilitatorClients(env);
+  let lastError: { ok: false; kind: "invalid_payment" | "settlement_failed"; reason: string } = {
+    ok: false,
+    kind: "settlement_failed",
+    reason: "No x402 facilitator configured",
+  };
+
+  for (let i = 0; i < clients.length; i++) {
+    const facilitator = clients[i]!;
+    const hasFallback = i < clients.length - 1;
+
+    try {
+      const verifyResult = await facilitator.verify(paymentPayload, requirements);
+      if (!verifyResult.isValid) {
+        const reason =
+          verifyResult.invalidMessage ||
+          verifyResult.invalidReason ||
+          "Facilitator rejected payment verification";
+        lastError = { ok: false, kind: "invalid_payment", reason };
+        if (hasFallback && isRetryableFacilitatorFailure(reason)) {
+          continue;
+        }
+        return lastError;
+      }
+
+      return { ok: true, facilitator };
+    } catch (err) {
+      lastError = {
+        ok: false,
+        kind: "settlement_failed",
+        reason: err instanceof Error ? err.message : "x402 facilitator communication error",
+      };
+      if (hasFallback) {
+        continue;
+      }
+    }
+  }
+
+  return lastError;
+}
+
+async function settlePaymentWithFacilitator(params: {
+  facilitator: HTTPFacilitatorClient;
+  paymentPayload: PaymentPayload;
+  requirements: PaymentRequirements;
+}): Promise<
+  | { ok: true; settleResult: Awaited<ReturnType<HTTPFacilitatorClient["settle"]>> }
+  | { ok: false; kind: "settlement_failed"; reason: string }
+> {
+  try {
+    const settleResult = await params.facilitator.settle(
+      params.paymentPayload,
+      params.requirements
+    );
+    if (!settleResult.success) {
+      return {
+        ok: false,
+        kind: "settlement_failed",
+        reason:
+          settleResult.errorMessage ||
+          settleResult.errorReason ||
+          "Facilitator settlement failed",
+      };
+    }
+    return { ok: true, settleResult };
+  } catch (err) {
+    return {
+      ok: false,
+      kind: "settlement_failed",
+      reason: err instanceof Error ? err.message : "x402 facilitator settlement error",
+    };
+  }
+}
+
 async function verifyAndSettleWithFacilitators(params: {
   paymentPayload: PaymentPayload;
   requirements: PaymentRequirements;
@@ -402,20 +485,20 @@ async function verifyAndSettleWithFacilitators(params: {
         return lastError;
       }
 
-      const settleResult = await facilitator.settle(paymentPayload, requirements);
-      if (!settleResult.success) {
-        const reason =
-          settleResult.errorMessage ||
-          settleResult.errorReason ||
-          "Facilitator settlement failed";
-        lastError = { ok: false, kind: "settlement_failed", reason };
+      const settled = await settlePaymentWithFacilitator({
+        facilitator,
+        paymentPayload,
+        requirements,
+      });
+      if (!settled.ok) {
+        lastError = settled;
         if (hasFallback) {
           continue;
         }
         return lastError;
       }
 
-      return { ok: true, settleResult };
+      return settled;
     } catch (err) {
       lastError = {
         ok: false,
@@ -1028,4 +1111,559 @@ export async function verifyBr35kStatusPayment(params: {
   const { paymentHeader, env, requestUrl } = params;
   const { paymentRequired, requirements } = buildBr35kStatusPaymentRequired(env, requestUrl);
   return verifyFlatX402Payment({ paymentHeader, env, paymentRequired, requirements });
+}
+
+export type DeferredX402AuthResult =
+  | {
+      status: "authorized";
+      isInternal: boolean;
+      settle: () => Promise<
+        | { ok: true; settlementTx?: string; paymentResponseHeader?: string }
+        | { ok: false; reason: string }
+      >;
+    }
+  | {
+      status: "payment_required" | "invalid_payment" | "settlement_failed";
+      reason?: string;
+      paymentRequired: PaymentRequired;
+      paymentRequiredHeader: string;
+    };
+
+/**
+ * Verifies x402 payment (or internal ACP service bearer token) WITHOUT settling yet,
+ * allowing Gemini AI endpoints to execute first and settle USDC ONLY on success.
+ */
+async function authorizeDeferredFlatX402Payment(params: {
+  paymentHeader?: string | null;
+  authHeader?: string | null;
+  env: Env;
+  paymentRequired: PaymentRequired;
+  requirements: PaymentRequirements;
+}): Promise<DeferredX402AuthResult> {
+  const { paymentHeader, authHeader, env, paymentRequired, requirements } = params;
+
+  const internalToken = env.INTERNAL_SERVICE_TOKEN?.trim();
+  const trimmedAuth = authHeader?.trim();
+  if (internalToken && trimmedAuth === `Bearer ${internalToken}`) {
+    return {
+      status: "authorized",
+      isInternal: true,
+      settle: async () => ({ ok: true, settlementTx: "internal-acp" }),
+    };
+  }
+
+  const paymentRequiredHeader = encodePaymentRequiredHeader(paymentRequired);
+  const trimmedHeader = paymentHeader?.trim();
+  if (!trimmedHeader) {
+    return {
+      status: "payment_required",
+      paymentRequired,
+      paymentRequiredHeader,
+    };
+  }
+
+  if (
+    env.X402_DEV_BYPASS_TOKEN &&
+    trimmedHeader === `dev-bypass:${env.X402_DEV_BYPASS_TOKEN}`
+  ) {
+    return {
+      status: "authorized",
+      isInternal: false,
+      settle: async () => ({ ok: true, settlementTx: "dev-bypass" }),
+    };
+  }
+
+  const paymentPayload = parsePaymentPayload(trimmedHeader);
+  if (!paymentPayload) {
+    return {
+      status: "invalid_payment",
+      reason: "Malformed x402 payment signature header",
+      paymentRequired,
+      paymentRequiredHeader,
+    };
+  }
+
+  const verified = await verifyPaymentWithFacilitators({
+    paymentPayload,
+    requirements,
+    env,
+  });
+
+  if (!verified.ok) {
+    return {
+      status: verified.kind,
+      reason: verified.reason,
+      paymentRequired,
+      paymentRequiredHeader,
+    };
+  }
+
+  return {
+    status: "authorized",
+    isInternal: false,
+    settle: async () => {
+      const settled = await settlePaymentWithFacilitator({
+        facilitator: verified.facilitator,
+        paymentPayload,
+        requirements,
+      });
+      if (!settled.ok) {
+        return { ok: false, reason: settled.reason };
+      }
+      return {
+        ok: true,
+        settlementTx: settled.settleResult.transaction,
+        paymentResponseHeader: encodePaymentResponseHeader(settled.settleResult),
+      };
+    },
+  };
+}
+
+/**
+ * Builds x402 v2 PaymentRequired metadata for `$0.03` Wallet Intelligence (`/api/v1/x402/wallet-intel`).
+ */
+export function buildWalletIntelPaymentRequired(
+  env: Env,
+  requestUrl?: string
+): { paymentRequired: PaymentRequired; requirements: PaymentRequirements } {
+  const payTo = env.PAY_TO_ADDRESS || DEFAULT_PAY_TO_ADDRESS;
+  const network = (env.X402_NETWORK || DEFAULT_X402_NETWORK) as Network;
+  const asset = env.X402_ASSET || DEFAULT_X402_ASSET;
+  const baseUrl = resolvePublicBaseUrl(env, requestUrl);
+  const resourceUrl = `${baseUrl}/api/v1/x402/wallet-intel`;
+
+  const requirements: PaymentRequirements = {
+    scheme: "exact",
+    network,
+    amount: usdToUsdcAtomic(0.03),
+    asset,
+    payTo,
+    maxTimeoutSeconds: 300,
+    extra: {
+      name: "USD Coin",
+      version: "2",
+      pricingModel: "FLAT_WALLET_INTEL_0_03_USD",
+      service: "taxrail-wallet-intel",
+    },
+  };
+
+  const paymentRequired: PaymentRequired = {
+    x402Version: 2,
+    error: "Payment required: $0.03 USDC on Base Mainnet for AI Wallet Intelligence Dossier",
+    resource: {
+      url: resourceUrl,
+      description:
+        "$0.03 USDC AI Wallet Intelligence Dossier: combines live Alchemy on-chain cost-basis & TLH metrics with Gemini 2.5 Flash synthesis (trader archetype, risk score, concentration risk, red flags, and actionable next moves).",
+      mimeType: "application/json",
+    },
+    accepts: [requirements],
+    extensions: {
+      bazaar: {
+        info: {
+          input: {
+            type: "http",
+            method: "GET",
+            queryParams: {
+              walletAddress: "0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1",
+              chain: "base",
+              jurisdiction: "US",
+            },
+          },
+          output: {
+            type: "json",
+            example: {
+              ok: true,
+              walletAddress: "0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1",
+              chain: "base",
+              intel: {
+                traderArchetype: "ACTIVE_DEFI_ROTATOR",
+                riskScore: 42,
+                redFlags: [],
+                actionableNextMoves: ["Harvest unrealized ETH loss before 2026-12-31"],
+              },
+            },
+          },
+        },
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            input: {
+              type: "object",
+              properties: {
+                queryParams: {
+                  type: "object",
+                  required: ["walletAddress"],
+                  properties: {
+                    walletAddress: { type: "string", description: "0x EVM wallet address" },
+                    chain: { type: "string", enum: ["base", "ethereum", "arbitrum"] },
+                    jurisdiction: { type: "string", enum: ["US", "BR"] },
+                    referrerWallet: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  return { paymentRequired, requirements };
+}
+
+/**
+ * Builds x402 v2 PaymentRequired metadata for `$0.02` Token Contract & Liquidity Audit (`/api/v1/x402/token-audit`).
+ */
+export function buildTokenAuditPaymentRequired(
+  env: Env,
+  requestUrl?: string
+): { paymentRequired: PaymentRequired; requirements: PaymentRequirements } {
+  const payTo = env.PAY_TO_ADDRESS || DEFAULT_PAY_TO_ADDRESS;
+  const network = (env.X402_NETWORK || DEFAULT_X402_NETWORK) as Network;
+  const asset = env.X402_ASSET || DEFAULT_X402_ASSET;
+  const baseUrl = resolvePublicBaseUrl(env, requestUrl);
+  const resourceUrl = `${baseUrl}/api/v1/x402/token-audit`;
+
+  const requirements: PaymentRequirements = {
+    scheme: "exact",
+    network,
+    amount: usdToUsdcAtomic(0.02),
+    asset,
+    payTo,
+    maxTimeoutSeconds: 300,
+    extra: {
+      name: "USD Coin",
+      version: "2",
+      pricingModel: "FLAT_TOKEN_AUDIT_0_02_USD",
+      service: "taxrail-token-audit",
+    },
+  };
+
+  const paymentRequired: PaymentRequired = {
+    x402Version: 2,
+    error: "Payment required: $0.02 USDC on Base Mainnet for Pre-Trade Token Contract & Liquidity Audit",
+    resource: {
+      url: resourceUrl,
+      description:
+        "$0.02 USDC Pre-Trade Token Audit: inspects EVM bytecode, EIP-1167/EIP-1967 proxy slots, ERC-20 metadata, and live DEX liquidity via DexScreener, then produces a structured Gemini 2.5 Flash risk verdict (SAFE/CAUTION/AVOID).",
+      mimeType: "application/json",
+    },
+    accepts: [requirements],
+    extensions: {
+      bazaar: {
+        info: {
+          input: {
+            type: "http",
+            method: "GET",
+            queryParams: {
+              tokenAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              chain: "base",
+            },
+          },
+          output: {
+            type: "json",
+            example: {
+              ok: true,
+              tokenAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              chain: "base",
+              audit: {
+                verdict: "SAFE",
+                riskScore: 12,
+                contractFlags: ["EIP-1967 upgradeable proxy"],
+              },
+            },
+          },
+        },
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            input: {
+              type: "object",
+              properties: {
+                queryParams: {
+                  type: "object",
+                  required: ["tokenAddress"],
+                  properties: {
+                    tokenAddress: { type: "string", description: "0x ERC-20 contract address" },
+                    chain: { type: "string", enum: ["base", "ethereum", "arbitrum"] },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  return { paymentRequired, requirements };
+}
+
+/**
+ * Builds x402 v2 PaymentRequired metadata for `$0.02` Structured Extraction (`/api/v1/x402/extract-structured`).
+ */
+export function buildExtractStructuredPaymentRequired(
+  env: Env,
+  requestUrl?: string
+): { paymentRequired: PaymentRequired; requirements: PaymentRequirements } {
+  const payTo = env.PAY_TO_ADDRESS || DEFAULT_PAY_TO_ADDRESS;
+  const network = (env.X402_NETWORK || DEFAULT_X402_NETWORK) as Network;
+  const asset = env.X402_ASSET || DEFAULT_X402_ASSET;
+  const baseUrl = resolvePublicBaseUrl(env, requestUrl);
+  const resourceUrl = `${baseUrl}/api/v1/x402/extract-structured`;
+
+  const requirements: PaymentRequirements = {
+    scheme: "exact",
+    network,
+    amount: usdToUsdcAtomic(0.02),
+    asset,
+    payTo,
+    maxTimeoutSeconds: 300,
+    extra: {
+      name: "USD Coin",
+      version: "2",
+      pricingModel: "FLAT_EXTRACT_STRUCTURED_0_02_USD",
+      service: "taxrail-extract-structured",
+    },
+  };
+
+  const paymentRequired: PaymentRequired = {
+    x402Version: 2,
+    error: "Payment required: $0.02 USDC on Base Mainnet for Structured JSON Extraction",
+    resource: {
+      url: resourceUrl,
+      description:
+        "$0.02 USDC Text/CSV/Receipt-to-JSON Extraction powered by Gemini 2.5 Flash with 24h edge caching. Converts messy brokerage exports, receipts, or DeFi proposals into strict TaxRail or custom JSON schemas.",
+      mimeType: "application/json",
+    },
+    accepts: [requirements],
+    extensions: {
+      bazaar: {
+        info: {
+          input: {
+            type: "http",
+            method: "POST",
+            bodyType: "json",
+            body: {
+              preset: "crypto_trades",
+              text: "2026-01-15 Bought 2 ETH for $4200 on Coinbase; 2026-11-20 Sold 1 ETH for $3100",
+            },
+          },
+          output: {
+            type: "json",
+            example: {
+              ok: true,
+              preset: "crypto_trades",
+              confidence: 0.96,
+              extracted: {
+                lots: [{ asset: "ETH", quantity: 2, costBasisUsd: 4200 }],
+              },
+            },
+          },
+        },
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            input: {
+              type: "object",
+              properties: {
+                body: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: { type: "string", description: "Raw CSV, receipt, or unstructured text (<=16k chars)" },
+                    preset: {
+                      type: "string",
+                      enum: ["crypto_trades", "expense_receipt", "defi_proposal", "custom"],
+                    },
+                    schemaDescription: { type: "string" },
+                    targetFields: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  return { paymentRequired, requirements };
+}
+
+/**
+ * Builds x402 v2 PaymentRequired metadata for pay-per-call Gemini reasoning (`/api/v1/x402/ai-reason`).
+ */
+export function buildAiReasonPaymentRequired(
+  env: Env,
+  requestUrl?: string,
+  tier: "flash" | "pro" = "flash"
+): { paymentRequired: PaymentRequired; requirements: PaymentRequirements } {
+  const payTo = env.PAY_TO_ADDRESS || DEFAULT_PAY_TO_ADDRESS;
+  const network = (env.X402_NETWORK || DEFAULT_X402_NETWORK) as Network;
+  const asset = env.X402_ASSET || DEFAULT_X402_ASSET;
+  const baseUrl = resolvePublicBaseUrl(env, requestUrl);
+  const resourceUrl = `${baseUrl}/api/v1/x402/ai-reason`;
+  const priceUsd = tier === "pro" ? 0.05 : 0.01;
+
+  const requirements: PaymentRequirements = {
+    scheme: "exact",
+    network,
+    amount: usdToUsdcAtomic(priceUsd),
+    asset,
+    payTo,
+    maxTimeoutSeconds: 300,
+    extra: {
+      name: "USD Coin",
+      version: "2",
+      tier,
+      pricingModel: tier === "pro" ? "FLAT_AI_REASON_PRO_0_05_USD" : "FLAT_AI_REASON_FLASH_0_01_USD",
+      service: "taxrail-ai-reason",
+    },
+  };
+
+  const paymentRequired: PaymentRequired = {
+    x402Version: 2,
+    error: `Payment required: $${priceUsd.toFixed(2)} USDC on Base Mainnet for Gemini 2.5 ${
+      tier === "pro" ? "Pro" : "Flash"
+    } reasoning`,
+    resource: {
+      url: resourceUrl,
+      description:
+        "Pay-per-call Gemini 2.5 Flash ($0.01) & Pro ($0.05) reasoning gateway for AI agents without GCP API keys. Edge cached with automatic Pro->Flash failover.",
+      mimeType: "application/json",
+    },
+    accepts: [requirements],
+    extensions: {
+      bazaar: {
+        info: {
+          input: {
+            type: "http",
+            method: "POST",
+            bodyType: "json",
+            body: {
+              tier,
+              responseFormat: "json",
+              prompt: "Summarize the top 3 tax-loss harvesting risks for an EVM DAO treasury.",
+            },
+          },
+          output: {
+            type: "json",
+            example: {
+              ok: true,
+              tier,
+              modelUsed: tier === "pro" ? "gemini-2.5-pro" : "gemini-2.5-flash",
+              cached: false,
+              answer: { risks: ["Wash-sale policy changes", "Slippage on illiquid tokens"] },
+            },
+          },
+        },
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            input: {
+              type: "object",
+              properties: {
+                body: {
+                  type: "object",
+                  required: ["prompt"],
+                  properties: {
+                    prompt: { type: "string" },
+                    tier: { type: "string", enum: ["flash", "pro"] },
+                    responseFormat: { type: "string", enum: ["json", "text"] },
+                    temperature: { type: "number" },
+                    systemPrompt: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  return { paymentRequired, requirements };
+}
+
+export async function authorizeWalletIntelPayment(params: {
+  paymentHeader?: string | null;
+  authHeader?: string | null;
+  env: Env;
+  requestUrl?: string;
+}): Promise<DeferredX402AuthResult> {
+  const { paymentRequired, requirements } = buildWalletIntelPaymentRequired(
+    params.env,
+    params.requestUrl
+  );
+  return authorizeDeferredFlatX402Payment({
+    paymentHeader: params.paymentHeader,
+    authHeader: params.authHeader,
+    env: params.env,
+    paymentRequired,
+    requirements,
+  });
+}
+
+export async function authorizeTokenAuditPayment(params: {
+  paymentHeader?: string | null;
+  authHeader?: string | null;
+  env: Env;
+  requestUrl?: string;
+}): Promise<DeferredX402AuthResult> {
+  const { paymentRequired, requirements } = buildTokenAuditPaymentRequired(
+    params.env,
+    params.requestUrl
+  );
+  return authorizeDeferredFlatX402Payment({
+    paymentHeader: params.paymentHeader,
+    authHeader: params.authHeader,
+    env: params.env,
+    paymentRequired,
+    requirements,
+  });
+}
+
+export async function authorizeExtractStructuredPayment(params: {
+  paymentHeader?: string | null;
+  authHeader?: string | null;
+  env: Env;
+  requestUrl?: string;
+}): Promise<DeferredX402AuthResult> {
+  const { paymentRequired, requirements } = buildExtractStructuredPaymentRequired(
+    params.env,
+    params.requestUrl
+  );
+  return authorizeDeferredFlatX402Payment({
+    paymentHeader: params.paymentHeader,
+    authHeader: params.authHeader,
+    env: params.env,
+    paymentRequired,
+    requirements,
+  });
+}
+
+export async function authorizeAiReasonPayment(params: {
+  paymentHeader?: string | null;
+  authHeader?: string | null;
+  env: Env;
+  requestUrl?: string;
+  tier?: "flash" | "pro";
+}): Promise<DeferredX402AuthResult> {
+  const { paymentRequired, requirements } = buildAiReasonPaymentRequired(
+    params.env,
+    params.requestUrl,
+    params.tier ?? "flash"
+  );
+  return authorizeDeferredFlatX402Payment({
+    paymentHeader: params.paymentHeader,
+    authHeader: params.authHeader,
+    env: params.env,
+    paymentRequired,
+    requirements,
+  });
 }

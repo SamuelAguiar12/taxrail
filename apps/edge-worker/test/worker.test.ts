@@ -2,6 +2,7 @@ import { decodePaymentRequiredHeader } from "@x402/core/http";
 import { describe, expect, it, vi } from "vitest";
 import { createCdpFacilitatorAuthHeaders } from "../src/cdp-auth.js";
 import { recordPaidReceipt } from "../src/feedback.js";
+import { resetGeminiGatewayStateForTests } from "../src/gemini-gateway.js";
 import app from "../src/index.js";
 import type { Env } from "../src/env.js";
 
@@ -45,11 +46,11 @@ describe("TaxRail Edge Worker", () => {
       expect(resAlias.status).toBe(200);
       const cardAlias = (await resAlias.json()) as Record<string, unknown>;
       expect(cardAlias.name).toBe("TaxRail");
-      expect(cardAlias.skills).toHaveLength(6);
+      expect(cardAlias.skills).toHaveLength(10);
 
       expect((card.affiliateProgram as Record<string, unknown>).revsharePct).toBe(0.2);
       expect(Array.isArray(card.skills)).toBe(true);
-      expect((card.skills as unknown[]).length).toBe(6);
+      expect((card.skills as unknown[]).length).toBe(10);
       expect(Array.isArray(card.supportedInterfaces)).toBe(true);
       expect((card.endpoints as { a2a?: { jsonRpcUrl?: string } }).a2a?.jsonRpcUrl).toContain(
         "/a2a"
@@ -826,7 +827,7 @@ describe("TaxRail Edge Worker", () => {
       Accept: "application/json, text/event-stream",
     };
 
-    it("handles JSON-RPC initialize and tools/list returning all 9 TaxRail tools", async () => {
+    it("handles JSON-RPC initialize and tools/list returning all 13 TaxRail tools", async () => {
       const initRes = await app.request(
         "/mcp",
         {
@@ -896,9 +897,13 @@ describe("TaxRail Edge Worker", () => {
           "check_br_35k_status",
           "prepare_execution",
           "claim_dossier",
+          "wallet_intel",
+          "token_audit",
+          "extract_structured",
+          "ai_reason",
         ])
       );
-      expect(toolNames).toHaveLength(9);
+      expect(toolNames).toHaveLength(13);
 
       for (const tool of tools) {
         expect(typeof tool.title).toBe("string");
@@ -2073,6 +2078,364 @@ describe("TaxRail Edge Worker", () => {
       };
       expect(Array.isArray(telemetryJson.days)).toBe(true);
       expect(typeof telemetryJson.totals.totalRequests).toBe("number");
+    });
+  });
+
+  describe("Gemini 2.5 Flash/Pro A2A Intelligence, Caching & Deferred x402 Settlement", () => {
+    const aiTestEnv: Env = {
+      ...testEnv,
+      GEMINI_API_KEY: "test-gemini-key",
+      INTERNAL_SERVICE_TOKEN: "internal-acp-secret-123",
+      GEMINI_DAILY_MAX_CALLS: "50",
+    };
+
+    it("returns HTTP 402 Bazaar challenges for all 4 AI endpoints and distinguishes Flash ($0.01) vs Pro ($0.05)", async () => {
+      resetGeminiGatewayStateForTests();
+
+      const cases: Array<{ path: string; method: "GET" | "POST"; expectedAtomic: string; body?: unknown }> = [
+        { path: "/api/v1/x402/wallet-intel", method: "GET", expectedAtomic: "30000" },
+        { path: "/api/v1/x402/token-audit", method: "GET", expectedAtomic: "20000" },
+        { path: "/api/v1/x402/extract-structured", method: "POST", expectedAtomic: "20000", body: {} },
+        { path: "/api/v1/x402/ai-reason", method: "POST", expectedAtomic: "10000", body: { tier: "flash" } },
+        { path: "/api/v1/x402/ai-reason", method: "POST", expectedAtomic: "50000", body: { tier: "pro" } },
+      ];
+
+      for (const tc of cases) {
+        const res = await app.request(
+          tc.path,
+          tc.method === "POST"
+            ? { method: "POST", headers: jsonHeaders(), body: JSON.stringify(tc.body ?? {}) }
+            : undefined,
+          aiTestEnv
+        );
+        expect(res.status).toBe(402);
+        const header = res.headers.get("PAYMENT-REQUIRED");
+        expect(header).toBeTruthy();
+        const decoded = decodePaymentRequiredHeader(header!);
+        expect(decoded.accepts[0]?.amount).toBe(tc.expectedAtomic);
+      }
+    });
+
+    it("executes wallet-intel, token-audit, extract-structured, and ai-reason with edge caching and Pro->Flash fallback", async () => {
+      resetGeminiGatewayStateForTests();
+      let geminiCallCount = 0;
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes("generativelanguage.googleapis.com")) {
+          geminiCallCount += 1;
+          const bodyJson = JSON.parse(String(init?.body ?? "{}")) as {
+            contents?: Array<{ parts?: Array<{ text?: string }> }>;
+          };
+          const promptText = bodyJson.contents?.[0]?.parts?.[0]?.text ?? "";
+
+          if (url.includes("gemini-3.8-flash")) {
+            return Response.json({ error: { message: "Quota busy" } }, { status: 429 });
+          }
+
+          let jsonResponse: Record<string, unknown> = { answer: "Flash fallback ok" };
+          if (promptText.includes("intelligence dossier")) {
+            jsonResponse = {
+              traderArchetype: "TLH_CANDIDATE",
+              riskScore: 35,
+              concentrationRisk: "Low concentration",
+              taxExposureSummary: "No active lots detected on Base.",
+              redFlags: [],
+              actionableNextMoves: ["Connect full history"],
+              executiveBrief: "Wallet scanned cleanly.",
+            };
+          } else if (promptText.includes("Audit this EVM token")) {
+            jsonResponse = {
+              verdict: "SAFE",
+              riskScore: 14,
+              liquidityAssessment: "Deep DEX liquidity ($1.2M)",
+              contractFlags: ["Standard ERC-20"],
+              taxTreatmentNotes: "Taxed as standard property swap.",
+              summary: "Token passes automated checks.",
+            };
+          } else if (promptText.includes("Preset: crypto_trades")) {
+            jsonResponse = {
+              extracted: {
+                lots: [{ lotId: "lot_1", asset: "ETH", quantity: 2, costBasisUsd: 4200 }],
+              },
+              confidence: 0.97,
+              warnings: [],
+            };
+          }
+
+          return Response.json({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(jsonResponse) }] } }],
+            usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45, totalTokenCount: 165 },
+          });
+        }
+
+        if (url.includes("api.dexscreener.com")) {
+          return Response.json({
+            pairs: [
+              {
+                chainId: "base",
+                dexId: "uniswap",
+                priceUsd: "1.00",
+                fdv: 5000000,
+                liquidity: { usd: 1200000 },
+                volume: { h24: 450000 },
+              },
+            ],
+          });
+        }
+
+        // Mock EVM JSON-RPC calls for token-audit
+        if (init?.method === "POST") {
+          const rpc = JSON.parse(String(init.body ?? "{}")) as {
+            method?: string;
+            params?: Array<{ data?: string } | string>;
+          };
+          if (rpc.method === "eth_getCode") {
+            return Response.json({ jsonrpc: "2.0", id: 1, result: "0x6080604052" });
+          }
+          if (rpc.method === "eth_getStorageAt") {
+            return Response.json({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) });
+          }
+          if (rpc.method === "eth_call") {
+            const callData = (rpc.params?.[0] as { data?: string })?.data;
+            if (callData === "0x313ce567") {
+              return Response.json({
+                jsonrpc: "2.0",
+                id: 1,
+                result: "0x0000000000000000000000000000000000000000000000000000000000000006",
+              });
+            }
+            if (callData === "0x18160ddd") {
+              return Response.json({
+                jsonrpc: "2.0",
+                id: 1,
+                result: "0x000000000000000000000000000000000000000000000000000000003b9aca00",
+              });
+            }
+            return Response.json({ jsonrpc: "2.0", id: 1, result: "0x" });
+          }
+        }
+
+        return Response.json({ error: "unmocked fetch" }, { status: 404 });
+      });
+
+      try {
+        const paidHeader = { "X-PAYMENT": `dev-bypass:${TEST_BYPASS_TOKEN}` };
+
+        const walletRes = await app.request(
+          "/api/v1/x402/wallet-intel?walletAddress=0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1&chain=base",
+          { method: "GET", headers: paidHeader },
+          aiTestEnv
+        );
+        expect(walletRes.status).toBe(200);
+        const walletJson = (await walletRes.json()) as {
+          ok: boolean;
+          intel: { traderArchetype: string; riskScore: number };
+        };
+        expect(walletJson.ok).toBe(true);
+        expect(walletJson.intel.traderArchetype).toBe("TLH_CANDIDATE");
+
+        const tokenRes = await app.request(
+          "/api/v1/x402/token-audit?tokenAddress=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&chain=base",
+          { method: "GET", headers: paidHeader },
+          aiTestEnv
+        );
+        expect(tokenRes.status).toBe(200);
+        const tokenJson = (await tokenRes.json()) as {
+          ok: boolean;
+          audit: { verdict: string };
+          onChainFacts: { isContract: boolean; decimals: number; dexScreener: { liquidityUsd: number } };
+        };
+        expect(tokenJson.audit.verdict).toBe("SAFE");
+        expect(tokenJson.onChainFacts.isContract).toBe(true);
+        expect(tokenJson.onChainFacts.decimals).toBe(6);
+        expect(tokenJson.onChainFacts.dexScreener.liquidityUsd).toBe(1200000);
+
+        const extractReqBody = JSON.stringify({
+          preset: "crypto_trades",
+          text: "Bought 2 ETH for $4200",
+        });
+        const extractRes1 = await app.request(
+          "/api/v1/x402/extract-structured",
+          { method: "POST", headers: jsonHeaders(paidHeader), body: extractReqBody },
+          aiTestEnv
+        );
+        expect(extractRes1.status).toBe(200);
+        const extractJson1 = (await extractRes1.json()) as {
+          cached: boolean;
+          extracted: { lots: Array<{ asset: string }> };
+        };
+        expect(extractJson1.cached).toBe(false);
+        expect(extractJson1.extracted.lots[0]?.asset).toBe("ETH");
+
+        const callsBeforeCacheHit = geminiCallCount;
+        const extractRes2 = await app.request(
+          "/api/v1/x402/extract-structured",
+          { method: "POST", headers: jsonHeaders(paidHeader), body: extractReqBody },
+          aiTestEnv
+        );
+        expect(extractRes2.status).toBe(200);
+        const extractJson2 = (await extractRes2.json()) as { cached: boolean };
+        expect(extractJson2.cached).toBe(true);
+        expect(geminiCallCount).toBe(callsBeforeCacheHit);
+
+        // Pro tier falls back cleanly to Flash when upstream Pro returns 429
+        const proRes = await app.request(
+          "/api/v1/x402/ai-reason",
+          {
+            method: "POST",
+            headers: jsonHeaders(paidHeader),
+            body: JSON.stringify({
+              tier: "pro",
+              prompt: "Analyze DAO treasury risk",
+              responseFormat: "json",
+            }),
+          },
+          aiTestEnv
+        );
+        expect(proRes.status).toBe(200);
+        const proJson = (await proRes.json()) as {
+          degradedFromPro: boolean;
+          modelUsed: string;
+          answer: { answer: string };
+        };
+        expect(proJson.degradedFromPro).toBe(true);
+        expect(proJson.modelUsed).toBe("gemini-3.5-flash-lite");
+        expect(proJson.answer.answer).toBe("Flash fallback ok");
+
+        // Internal ACP bearer auth works without X-PAYMENT
+        const internalRes = await app.request(
+          "/api/v1/x402/ai-reason",
+          {
+            method: "POST",
+            headers: jsonHeaders({ Authorization: "Bearer internal-acp-secret-123" }),
+            body: JSON.stringify({ tier: "flash", prompt: "Quick internal check" }),
+          },
+          aiTestEnv
+        );
+        expect(internalRes.status).toBe(200);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it("never settles x402 payment when input is invalid or Gemini is unconfigured/failing", async () => {
+      resetGeminiGatewayStateForTests();
+      const settleCalls: string[] = [];
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/verify")) {
+          return Response.json({ isValid: true });
+        }
+        if (url.includes("/settle")) {
+          settleCalls.push(url);
+          return Response.json({ success: true, transaction: "0xsettled" });
+        }
+        return Response.json({ error: "unexpected" }, { status: 500 });
+      });
+
+      const fakePaymentHeader = btoa(
+        JSON.stringify({
+          x402Version: 2,
+          payload: { signature: "0xdeadbeef", authorization: {} },
+        })
+      );
+
+      try {
+        // 1. Invalid input (empty prompt -> 400) must NOT settle
+        const badInputRes = await app.request(
+          "/api/v1/x402/ai-reason",
+          {
+            method: "POST",
+            headers: jsonHeaders({ "PAYMENT-SIGNATURE": fakePaymentHeader }),
+            body: JSON.stringify({ prompt: "" }),
+          },
+          aiTestEnv
+        );
+        expect(badInputRes.status).toBe(400);
+        expect(settleCalls).toHaveLength(0);
+
+        // 2. Missing GEMINI_API_KEY (503) must NOT settle
+        const noKeyRes = await app.request(
+          "/api/v1/x402/ai-reason",
+          {
+            method: "POST",
+            headers: jsonHeaders({ "PAYMENT-SIGNATURE": fakePaymentHeader }),
+            body: JSON.stringify({ prompt: "Valid prompt" }),
+          },
+          testEnv
+        );
+        expect(noKeyRes.status).toBe(503);
+        expect(settleCalls).toHaveLength(0);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it("secures /api/v1/internal/acp-evaluate and enforces x402 paywall on MCP AI tools", async () => {
+      resetGeminiGatewayStateForTests();
+
+      const unauthEval = await app.request(
+        "/api/v1/internal/acp-evaluate",
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ jobId: "job_1", deliverable: "{}" }),
+        },
+        aiTestEnv
+      );
+      expect(unauthEval.status).toBe(401);
+
+      // Empty deliverable rejects deterministically at zero Gemini cost
+      const emptyEval = await app.request(
+        "/api/v1/internal/acp-evaluate",
+        {
+          method: "POST",
+          headers: jsonHeaders({ Authorization: "Bearer internal-acp-secret-123" }),
+          body: JSON.stringify({
+            jobId: "job_empty",
+            jobDescription: "Audit token",
+            deliverable: "{}",
+          }),
+        },
+        aiTestEnv
+      );
+      expect(emptyEval.status).toBe(200);
+      const emptyEvalJson = (await emptyEval.json()) as {
+        decision: string;
+        modelUsed: string;
+      };
+      expect(emptyEvalJson.decision).toBe("REJECT");
+      expect(emptyEvalJson.modelUsed).toBe("deterministic");
+
+      // MCP ai_reason enforces HTTP 402 when unpaid
+      const mcpUnpaid = await app.request(
+        "/mcp",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 501,
+            method: "tools/call",
+            params: {
+              name: "ai_reason",
+              arguments: { prompt: "Summarize Base gas optimization", tier: "flash" },
+            },
+          }),
+        },
+        aiTestEnv
+      );
+      expect(mcpUnpaid.status).toBe(200);
+      const mcpUnpaidJson = (await mcpUnpaid.json()) as {
+        result?: { isError?: boolean; content?: Array<{ text?: string }> };
+      };
+      expect(mcpUnpaidJson.result?.isError).toBe(true);
+      expect(mcpUnpaidJson.result?.content?.[0]?.text).toContain("402");
     });
   });
 });

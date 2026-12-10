@@ -27,6 +27,18 @@ import {
   executeWalletTlhScan,
 } from "./service.js";
 import {
+  executeAiReason,
+  executeExtractStructured,
+  executeTokenAudit,
+  executeWalletIntel,
+  type WalletIntelSuccess,
+} from "./ai-service.js";
+import {
+  authorizeAiReasonPayment,
+  authorizeExtractStructuredPayment,
+  authorizeTokenAuditPayment,
+  authorizeWalletIntelPayment,
+  type DeferredX402AuthResult,
   verifyBr35kStatusPayment,
   verifyPreTradeCheckPayment,
   verifyTlhScanPayment,
@@ -141,7 +153,7 @@ function jsonToolError(payload: unknown) {
 }
 
 /**
- * Creates a stateless per-request McpServer instance wired with all 9 TaxRail tools.
+ * Creates a stateless per-request McpServer instance wired with all 13 TaxRail tools.
  */
 export function createTaxRailMcpServer(deps: {
   planStore: PlanStore;
@@ -527,6 +539,258 @@ export function createTaxRailMcpServer(deps: {
         });
       }
       return jsonToolSuccess(result.data);
+    }
+  );
+
+  async function executePaidAiMcpTool<T extends { ok: true }>(params: {
+    auth: DeferredX402AuthResult;
+    priceLabel: string;
+    tier:
+      | "WALLET_INTEL"
+      | "TOKEN_AUDIT"
+      | "EXTRACT_STRUCTURED"
+      | "AI_REASON_FLASH"
+      | "AI_REASON_PRO";
+    amountUsd: number;
+    run: () => Promise<T | { ok: false; status: number; code: string; error: string }>;
+    extractReceiptMeta?: (res: T) => { planId?: string; taxSavedUsd?: number };
+  }) {
+    const { auth, priceLabel, tier, amountUsd, run, extractReceiptMeta } = params;
+    if (auth.status !== "authorized") {
+      return jsonToolError({
+        status: 402,
+        error:
+          auth.status === "payment_required"
+            ? `Payment Required (${priceLabel} via x402)`
+            : auth.reason,
+        paymentRequired: auth.paymentRequired,
+        paymentRequiredHeader: auth.paymentRequiredHeader,
+      });
+    }
+
+    const result = await run();
+    if (!result.ok) {
+      return jsonToolError({
+        status: result.status,
+        code: result.code,
+        error: result.error,
+      });
+    }
+
+    const settled = await auth.settle();
+    if (!settled.ok) {
+      return jsonToolError({
+        status: 502,
+        error: settled.reason,
+      });
+    }
+
+    const meta = extractReceiptMeta ? extractReceiptMeta(result) : {};
+    await recordPaidReceipt(deps.env, {
+      settlementTx: settled.settlementTx,
+      tier,
+      amountUsd,
+      ...(meta.taxSavedUsd !== undefined ? { taxSavedUsd: meta.taxSavedUsd } : {}),
+      ...(meta.planId ? { planId: meta.planId } : {}),
+    });
+
+    return jsonToolSuccess(result);
+  }
+
+  const WalletIntelToolSchema = z.object({
+    walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+    chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+    jurisdiction: z.enum(["US", "BR"]).optional(),
+    referrerWallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
+    paymentSignature: z.string().optional(),
+  });
+
+  server.registerTool(
+    "wallet_intel",
+    {
+      title: "AI Wallet Intelligence Dossier ($0.03 USDC)",
+      description:
+        "Combines live Alchemy on-chain cost-basis & TLH metrics with Gemini 2.5 Flash synthesis (trader archetype, risk score, concentration risk, red flags, and actionable next moves). Requires $0.03 USDC x402 paymentSignature on Base.",
+      inputSchema: WalletIntelToolSchema,
+      annotations: {
+        title: "AI Wallet Intelligence Dossier ($0.03 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const auth = await authorizeWalletIntelPayment({
+        paymentHeader: args.paymentSignature,
+        env: deps.env,
+        requestUrl: deps.requestUrl,
+      });
+      return executePaidAiMcpTool<WalletIntelSuccess>({
+        auth,
+        priceLabel: "$0.03 USDC",
+        tier: "WALLET_INTEL",
+        amountUsd: 0.03,
+        run: () =>
+          executeWalletIntel(
+            {
+              walletAddress: args.walletAddress,
+              chain: args.chain,
+              jurisdiction: args.jurisdiction,
+              referrerWallet: args.referrerWallet,
+            },
+            deps
+          ),
+        extractReceiptMeta: (res) => ({
+          ...(res.onChainMetrics.planId ? { planId: res.onChainMetrics.planId } : {}),
+          taxSavedUsd: res.onChainMetrics.estimatedTaxSavingsUsd,
+        }),
+      });
+    }
+  );
+
+  const TokenAuditToolSchema = z.object({
+    tokenAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+    chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+    paymentSignature: z.string().optional(),
+  });
+
+  server.registerTool(
+    "token_audit",
+    {
+      title: "Pre-Trade EVM Token Audit ($0.02 USDC)",
+      description:
+        "Inspects EVM bytecode, EIP-1167/EIP-1967 proxy slots, ERC-20 metadata, and live DEX liquidity via DexScreener, then produces a structured Gemini 2.5 Flash risk verdict (SAFE/CAUTION/AVOID). Requires $0.02 USDC x402 paymentSignature on Base.",
+      inputSchema: TokenAuditToolSchema,
+      annotations: {
+        title: "Pre-Trade EVM Token Audit ($0.02 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const auth = await authorizeTokenAuditPayment({
+        paymentHeader: args.paymentSignature,
+        env: deps.env,
+        requestUrl: deps.requestUrl,
+      });
+      return executePaidAiMcpTool({
+        auth,
+        priceLabel: "$0.02 USDC",
+        tier: "TOKEN_AUDIT",
+        amountUsd: 0.02,
+        run: () =>
+          executeTokenAudit(
+            { tokenAddress: args.tokenAddress, chain: args.chain },
+            deps
+          ),
+      });
+    }
+  );
+
+  const ExtractStructuredToolSchema = z.object({
+    text: z.string().min(1),
+    preset: z
+      .enum(["crypto_trades", "expense_receipt", "defi_proposal", "custom"])
+      .optional(),
+    schemaDescription: z.string().optional(),
+    targetFields: z.array(z.string()).optional(),
+    paymentSignature: z.string().optional(),
+  });
+
+  server.registerTool(
+    "extract_structured",
+    {
+      title: "Extract Structured JSON ($0.02 USDC)",
+      description:
+        "Converts messy brokerage CSVs, receipts, or DeFi proposals into strict JSON schemas via Gemini 2.5 Flash with 24h edge caching. Requires $0.02 USDC x402 paymentSignature on Base.",
+      inputSchema: ExtractStructuredToolSchema,
+      annotations: {
+        title: "Extract Structured JSON ($0.02 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const auth = await authorizeExtractStructuredPayment({
+        paymentHeader: args.paymentSignature,
+        env: deps.env,
+        requestUrl: deps.requestUrl,
+      });
+      return executePaidAiMcpTool({
+        auth,
+        priceLabel: "$0.02 USDC",
+        tier: "EXTRACT_STRUCTURED",
+        amountUsd: 0.02,
+        run: () =>
+          executeExtractStructured(
+            {
+              text: args.text,
+              preset: args.preset,
+              schemaDescription: args.schemaDescription,
+              targetFields: args.targetFields,
+            },
+            deps
+          ),
+      });
+    }
+  );
+
+  const AiReasonToolSchema = z.object({
+    prompt: z.string().min(1),
+    tier: z.enum(["flash", "pro"]).optional(),
+    responseFormat: z.enum(["json", "text"]).optional(),
+    temperature: z.number().min(0).max(1).optional(),
+    systemPrompt: z.string().optional(),
+    noCache: z.boolean().optional(),
+    paymentSignature: z.string().optional(),
+  });
+
+  server.registerTool(
+    "ai_reason",
+    {
+      title: "Gemini 2.5 Flash/Pro Pay-Per-Call Reasoning ($0.01-$0.05 USDC)",
+      description:
+        "Pay-per-call Gemini 2.5 Flash ($0.01) or Pro ($0.05) reasoning gateway for AI agents without GCP API keys, with edge caching and automatic Pro->Flash failover. Requires x402 paymentSignature on Base.",
+      inputSchema: AiReasonToolSchema,
+      annotations: {
+        title: "Gemini 2.5 Flash/Pro Pay-Per-Call Reasoning",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const tier = args.tier === "pro" ? "pro" : "flash";
+      const auth = await authorizeAiReasonPayment({
+        paymentHeader: args.paymentSignature,
+        env: deps.env,
+        requestUrl: deps.requestUrl,
+        tier,
+      });
+      return executePaidAiMcpTool({
+        auth,
+        priceLabel: tier === "pro" ? "$0.05 USDC" : "$0.01 USDC",
+        tier: tier === "pro" ? "AI_REASON_PRO" : "AI_REASON_FLASH",
+        amountUsd: tier === "pro" ? 0.05 : 0.01,
+        run: () =>
+          executeAiReason(
+            {
+              prompt: args.prompt,
+              tier,
+              responseFormat: args.responseFormat,
+              temperature: args.temperature,
+              systemPrompt: args.systemPrompt,
+              noCache: args.noCache,
+            },
+            deps
+          ),
+      });
     }
   );
 

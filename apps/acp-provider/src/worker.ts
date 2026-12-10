@@ -15,6 +15,8 @@ export interface AcpWorkerEnv {
   TAXRAIL_BASE_URL?: string;
   TAXRAIL_REFERRER_WALLET?: string;
   TAXRAIL_ACP_MIN_FEE_USD?: string;
+  INTERNAL_SERVICE_TOKEN?: string;
+  ACP_ENABLE_EVALUATOR?: string;
 }
 
 interface WorkerExecutionContext {
@@ -66,6 +68,8 @@ export async function pollAndProcessAcpJobs(env: AcpWorkerEnv): Promise<AcpPollS
       baseUrl: env.TAXRAIL_BASE_URL,
       referrerWallet: env.TAXRAIL_REFERRER_WALLET,
       minFeeUsd: Number(env.TAXRAIL_ACP_MIN_FEE_USD ?? "0.05") || 0.05,
+      internalServiceToken: env.INTERNAL_SERVICE_TOKEN,
+      enableEvaluator: env.ACP_ENABLE_EVALUATOR !== "false",
     }).catch((err) => {
       console.error(`[TaxRail ACP Worker] Error handling job ${session.jobId}:`, err);
     });

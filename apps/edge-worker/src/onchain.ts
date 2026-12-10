@@ -844,3 +844,262 @@ export async function verifyOperationFeeReceipt(params: {
     explorerUrl,
   };
 }
+
+export interface TokenOnChainFacts {
+  tokenAddress: string;
+  chain: EvmChain;
+  isContract: boolean;
+  bytecodeSizeBytes: number;
+  isMinimalProxy: boolean;
+  hasEip1967ProxySlot: boolean;
+  implementationAddress: string | null;
+  name: string | null;
+  symbol: string | null;
+  decimals: number | null;
+  totalSupplyRaw: string | null;
+  totalSupplyFormatted: string | null;
+  dexScreener: {
+    available: boolean;
+    pairCount: number;
+    liquidityUsd: number | null;
+    volume24hUsd: number | null;
+    priceUsd: number | null;
+    fdvUsd: number | null;
+    dexIds: string[];
+  };
+  warnings: string[];
+}
+
+function decodeAbiStringOrBytes32(hex: string | undefined): string | null {
+  if (!hex || typeof hex !== "string" || !hex.startsWith("0x")) return null;
+  const raw = hex.slice(2);
+  if (!raw || /^0+$/.test(raw)) return null;
+
+  try {
+    // Standard dynamic ABI string: offset (32 bytes) + length (32 bytes) + utf8 bytes
+    if (raw.length >= 128) {
+      const offsetBytes = Number.parseInt(raw.slice(0, 64), 16);
+      if (offsetBytes === 32) {
+        const strLen = Number.parseInt(raw.slice(64, 128), 16);
+        if (Number.isFinite(strLen) && strLen > 0 && strLen <= 256) {
+          const slice = raw.slice(128, 128 + strLen * 2);
+          const bytes = new Uint8Array(slice.length / 2);
+          for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = Number.parseInt(slice.slice(i * 2, i * 2 + 2), 16);
+          }
+          const decoded = new TextDecoder().decode(bytes).replace(/\0/g, "").trim();
+          if (decoded) return decoded;
+        }
+      }
+    }
+
+    // Fallback fixed bytes32 (e.g. MKR-style tokens)
+    if (raw.length === 64) {
+      const bytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) {
+        bytes[i] = Number.parseInt(raw.slice(i * 2, i * 2 + 2), 16);
+      }
+      const decoded = new TextDecoder().decode(bytes).replace(/\0/g, "").trim();
+      if (decoded) return decoded;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function formatUnitsString(rawBigInt: bigint, decimals: number): string {
+  if (decimals <= 0) return rawBigInt.toString();
+  const str = rawBigInt.toString().padStart(decimals + 1, "0");
+  const whole = str.slice(0, -decimals);
+  const frac = str.slice(-decimals).replace(/0+$/, "").slice(0, 4);
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+async function rpcCall<T = string>(
+  rpcUrl: string,
+  method: string,
+  params: unknown[]
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { result?: T; error?: unknown };
+    if (json.error || json.result === undefined) return null;
+    return json.result;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Inspects an EVM token contract via JSON-RPC (bytecode, EIP-1167 / EIP-1967 proxy slots,
+ * ERC-20 metadata) and fetches live DEX liquidity metrics from DexScreener.
+ */
+export async function inspectEvmTokenContract(params: {
+  tokenAddress: string;
+  chain: EvmChain;
+  alchemyApiKey?: string;
+  zeroXApiKey?: string;
+}): Promise<TokenOnChainFacts> {
+  const tokenAddress = params.tokenAddress.trim();
+  const rpcUrl = params.alchemyApiKey
+    ? `${ALCHEMY_RPC_HOSTS[params.chain]}/${params.alchemyApiKey}`
+    : PUBLIC_EVM_RPC_HOSTS[params.chain];
+  const warnings: string[] = [];
+
+  if (!params.alchemyApiKey) {
+    warnings.push("Using public EVM RPC fallback (ALCHEMY_API_KEY not configured).");
+  }
+
+  const EIP1967_IMPL_SLOT =
+    "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+
+  const [codeHex, implSlotHex, nameHex, symbolHex, decimalsHex, totalSupplyHex] =
+    await Promise.all([
+      rpcCall<string>(rpcUrl, "eth_getCode", [tokenAddress, "latest"]),
+      rpcCall<string>(rpcUrl, "eth_getStorageAt", [tokenAddress, EIP1967_IMPL_SLOT, "latest"]),
+      rpcCall<string>(rpcUrl, "eth_call", [{ to: tokenAddress, data: "0x06fdde03" }, "latest"]),
+      rpcCall<string>(rpcUrl, "eth_call", [{ to: tokenAddress, data: "0x95d89b41" }, "latest"]),
+      rpcCall<string>(rpcUrl, "eth_call", [{ to: tokenAddress, data: "0x313ce567" }, "latest"]),
+      rpcCall<string>(rpcUrl, "eth_call", [{ to: tokenAddress, data: "0x18160ddd" }, "latest"]),
+    ]);
+
+  const cleanCode = (codeHex ?? "0x").toLowerCase();
+  const isContract = cleanCode !== "0x" && cleanCode.length > 2;
+  const bytecodeSizeBytes = isContract ? Math.floor((cleanCode.length - 2) / 2) : 0;
+  const isMinimalProxy = isContract && cleanCode.includes("363d3d373d3d3d363d73");
+
+  let implementationAddress: string | null = null;
+  let hasEip1967ProxySlot = false;
+  if (implSlotHex && /^0x[0-9a-fA-F]{64}$/.test(implSlotHex) && !/^0x0+$/.test(implSlotHex)) {
+    hasEip1967ProxySlot = true;
+    implementationAddress = `0x${implSlotHex.slice(-40)}`;
+  }
+
+  const name = decodeAbiStringOrBytes32(nameHex ?? undefined);
+  const symbol = decodeAbiStringOrBytes32(symbolHex ?? undefined);
+
+  let decimals: number | null = null;
+  if (decimalsHex && /^0x[0-9a-fA-F]+$/.test(decimalsHex)) {
+    const parsed = Number(BigInt(decimalsHex));
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 36) {
+      decimals = parsed;
+    }
+  }
+
+  let totalSupplyRaw: string | null = null;
+  let totalSupplyFormatted: string | null = null;
+  if (totalSupplyHex && /^0x[0-9a-fA-F]+$/.test(totalSupplyHex) && totalSupplyHex.length <= 66) {
+    try {
+      const supplyBig = BigInt(totalSupplyHex);
+      totalSupplyRaw = supplyBig.toString();
+      if (decimals !== null) {
+        totalSupplyFormatted = formatUnitsString(supplyBig, decimals);
+      }
+    } catch {
+      // Ignore malformed totalSupply
+    }
+  }
+
+  const dexScreener: TokenOnChainFacts["dexScreener"] = {
+    available: false,
+    pairCount: 0,
+    liquidityUsd: null,
+    volume24hUsd: null,
+    priceUsd: null,
+    fdvUsd: null,
+    dexIds: [],
+  };
+
+  const dsController = new AbortController();
+  const dsTimer = setTimeout(() => dsController.abort(), 3000);
+  try {
+    const dsRes = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(tokenAddress)}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: dsController.signal,
+      }
+    );
+    if (dsRes.ok) {
+      const dsJson = (await dsRes.json()) as {
+        pairs?: Array<{
+          chainId?: string;
+          dexId?: string;
+          priceUsd?: string;
+          fdv?: number;
+          liquidity?: { usd?: number };
+          volume?: { h24?: number };
+        }> | null;
+      };
+      const allPairs = dsJson.pairs ?? [];
+      const chainPairs = allPairs.filter(
+        (pair) => !pair.chainId || pair.chainId.toLowerCase() === params.chain
+      );
+      const relevantPairs = chainPairs.length > 0 ? chainPairs : allPairs;
+      dexScreener.available = true;
+      dexScreener.pairCount = relevantPairs.length;
+      if (relevantPairs.length > 0) {
+        let maxLiq = 0;
+        let totalLiq = 0;
+        let totalVol = 0;
+        let topPrice: number | null = null;
+        let topFdv: number | null = null;
+        const dexSet = new Set<string>();
+
+        for (const pair of relevantPairs) {
+          const liq = Number(pair.liquidity?.usd ?? 0) || 0;
+          const vol = Number(pair.volume?.h24 ?? 0) || 0;
+          totalLiq += liq;
+          totalVol += vol;
+          if (pair.dexId) dexSet.add(pair.dexId);
+          if (liq >= maxLiq) {
+            maxLiq = liq;
+            const parsedPrice = Number(pair.priceUsd);
+            if (Number.isFinite(parsedPrice) && parsedPrice > 0) topPrice = parsedPrice;
+            if (typeof pair.fdv === "number" && Number.isFinite(pair.fdv)) topFdv = pair.fdv;
+          }
+        }
+        dexScreener.liquidityUsd = Number(totalLiq.toFixed(2));
+        dexScreener.volume24hUsd = Number(totalVol.toFixed(2));
+        dexScreener.priceUsd = topPrice;
+        dexScreener.fdvUsd = topFdv;
+        dexScreener.dexIds = Array.from(dexSet);
+      }
+    } else {
+      warnings.push(`DexScreener returned HTTP ${dsRes.status}.`);
+    }
+  } catch {
+    warnings.push("DexScreener liquidity lookup timed out or was unreachable.");
+  } finally {
+    clearTimeout(dsTimer);
+  }
+
+  return {
+    tokenAddress,
+    chain: params.chain,
+    isContract,
+    bytecodeSizeBytes,
+    isMinimalProxy,
+    hasEip1967ProxySlot,
+    implementationAddress,
+    name,
+    symbol,
+    decimals,
+    totalSupplyRaw,
+    totalSupplyFormatted,
+    dexScreener,
+    warnings,
+  };
+}

@@ -36,6 +36,8 @@ async function main() {
         baseUrl: process.env.TAXRAIL_BASE_URL,
         referrerWallet: process.env.TAXRAIL_REFERRER_WALLET,
         minFeeUsd: Number(process.env.TAXRAIL_ACP_MIN_FEE_USD ?? "0.05") || 0.05,
+        internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN,
+        enableEvaluator: process.env.ACP_ENABLE_EVALUATOR !== "false",
       });
     } catch (err) {
       console.error(`[TaxRail ACP] Error handling job ${session.jobId}:`, err);

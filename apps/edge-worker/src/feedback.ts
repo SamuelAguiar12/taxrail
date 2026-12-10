@@ -36,7 +36,12 @@ export type PaymentTier =
   | "QUICK_OPTIMIZE"
   | "TLH_SCAN"
   | "PRE_TRADE_CHECK"
-  | "BR_35K_STATUS";
+  | "BR_35K_STATUS"
+  | "WALLET_INTEL"
+  | "TOKEN_AUDIT"
+  | "EXTRACT_STRUCTURED"
+  | "AI_REASON_FLASH"
+  | "AI_REASON_PRO";
 
 export interface PaidReceiptRecord {
   txHash: string;
