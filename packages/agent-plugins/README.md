@@ -45,6 +45,12 @@ const scan = await taxRail.scanWalletTlh({
   chain: "base",
   asset: "ETH",
 });
+
+// New AI + On-Chain Intelligence x402 endpoints:
+// - taxRail.tokenAudit({ tokenAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain: "base" }) ($0.02)
+// - taxRail.walletIntel({ walletAddress: "0x...", chain: "base" }) ($0.03)
+// - taxRail.extractStructured({ preset: "crypto_trades", text: "Bought 2 ETH for $4200" }) ($0.02)
+// - taxRail.aiReason({ prompt: "Analyze Base DAO treasury risk", tier: "flash" }) ($0.01 Flash / $0.05 Pro)
 ```
 
 ### 2. Coinbase AgentKit

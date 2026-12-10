@@ -48,7 +48,7 @@ prep = client.prepare_execution(
 # Sign & broadcast prep["executionPayload"], then claim Form 8949 / DeCripto CSV:
 # dossier = client.claim_dossier(plan_id=preview["planId"], tx_hash="0x...", chain="base")
 
-# 3. Paid x402 micro-endpoints ($0.01 pre-trade check, $0.005 BR R$35k check, $0.01 TLH scan)
+# 3. Paid x402 micro-endpoints ($0.01 pre-trade check, $0.005 BR R$35k, $0.02 token audit, $0.03 wallet intel, $0.01-$0.05 AI reasoning)
 try:
     status = client.br_35k_status(
         monthly_sales_brl=20000,
@@ -58,6 +58,12 @@ try:
 except TaxRailPaymentRequiredError as exc:
     # Contains parsed x402 v2 payment requirements (amount in USDC atomic units, network=eip155:8453, payTo)
     print("Pay x402 challenge:", exc.payment_required["accepts"][0])
+
+# 4. Pre-trade Token Audit, AI Wallet Intel, Structured Extraction & Gemini Reasoning
+# audit = client.token_audit(token_address="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", payment_signature="...")
+# intel = client.wallet_intel(wallet_address="0x...", payment_signature="...")
+# parsed = client.extract_structured(text="Bought 2 ETH for $4200", preset="crypto_trades", payment_signature="...")
+# answer = client.ai_reason(prompt="Summarize Base DAO risks", tier="flash", payment_signature="...")
 ```
 
 ## AI Framework Tool Wrappers

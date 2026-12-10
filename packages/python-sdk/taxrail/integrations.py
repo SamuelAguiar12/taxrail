@@ -149,6 +149,87 @@ def get_openai_tools() -> List[Dict[str, Any]]:
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "taxrail_wallet_intel",
+                "description": (
+                    "$0.03 USDC x402 AI Wallet Intelligence Dossier: combines Alchemy on-chain "
+                    "cost-basis & TLH metrics with Gemini risk and strategy synthesis."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "wallet_address": {"type": "string"},
+                        "chain": {"type": "string", "enum": ["base", "ethereum", "arbitrum"]},
+                        "jurisdiction": {"type": "string", "enum": ["US", "BR"]},
+                        "payment_signature": {"type": "string"},
+                    },
+                    "required": ["wallet_address"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "taxrail_token_audit",
+                "description": (
+                    "$0.02 USDC x402 Pre-Trade EVM Token Contract & DEX Liquidity Audit "
+                    "(bytecode, proxy detection, DexScreener liquidity, SAFE/CAUTION/AVOID verdict)."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "token_address": {"type": "string"},
+                        "chain": {"type": "string", "enum": ["base", "ethereum", "arbitrum"]},
+                        "payment_signature": {"type": "string"},
+                    },
+                    "required": ["token_address"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "taxrail_extract_structured",
+                "description": (
+                    "$0.02 USDC x402 Structured JSON Extraction from messy CSVs, receipts, or DeFi proposals."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "preset": {
+                            "type": "string",
+                            "enum": ["crypto_trades", "expense_receipt", "defi_proposal", "custom"],
+                        },
+                        "schema_description": {"type": "string"},
+                        "payment_signature": {"type": "string"},
+                    },
+                    "required": ["text"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "taxrail_ai_reason",
+                "description": (
+                    "$0.01 (Flash) / $0.05 (Pro) USDC x402 Pay-per-call Gemini reasoning gateway "
+                    "without needing a GCP API key."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string"},
+                        "tier": {"type": "string", "enum": ["flash", "pro"]},
+                        "response_format": {"type": "string", "enum": ["json", "text"]},
+                        "payment_signature": {"type": "string"},
+                    },
+                    "required": ["prompt"],
+                },
+            },
+        },
     ]
 
 
@@ -186,6 +267,26 @@ def _build_callable_specs(client: TaxRailClient) -> List[Dict[str, Any]]:
             "name": "taxrail_claim_dossier",
             "description": "Verify on-chain operation txHash and unlock SpecID lots + Form 8949 / DeCripto CSV.",
             "func": lambda **kwargs: _safe_exec(client.claim_dossier, **kwargs),
+        },
+        {
+            "name": "taxrail_wallet_intel",
+            "description": "$0.03 x402 AI Wallet Intelligence Dossier (Alchemy + TaxRail + Gemini).",
+            "func": lambda **kwargs: _safe_exec(client.wallet_intel, **kwargs),
+        },
+        {
+            "name": "taxrail_token_audit",
+            "description": "$0.02 x402 Pre-Trade EVM Token Contract & DEX Liquidity Audit.",
+            "func": lambda **kwargs: _safe_exec(client.token_audit, **kwargs),
+        },
+        {
+            "name": "taxrail_extract_structured",
+            "description": "$0.02 x402 messy CSV/receipt/DeFi text to strict JSON extraction.",
+            "func": lambda **kwargs: _safe_exec(client.extract_structured, **kwargs),
+        },
+        {
+            "name": "taxrail_ai_reason",
+            "description": "$0.01 Flash / $0.05 Pro x402 pay-per-call Gemini reasoning gateway.",
+            "func": lambda **kwargs: _safe_exec(client.ai_reason, **kwargs),
         },
     ]
 

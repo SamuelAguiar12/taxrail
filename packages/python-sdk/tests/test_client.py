@@ -69,6 +69,20 @@ class _MockTaxRailHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if self.path.startswith("/api/v1/x402/wallet-intel"):
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "30000"}]})
+                return
+            self._send_json(200, {"ok": True, "intel": {"traderArchetype": "DEFI_TRADER"}})
+            return
+
+        if self.path.startswith("/api/v1/x402/token-audit"):
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "20000"}]})
+                return
+            self._send_json(200, {"ok": True, "audit": {"verdict": "SAFE", "riskScore": 12}})
+            return
+
         if self.path == "/api/v1/borrow-vs-sell":
             self._send_json(
                 200,
@@ -88,6 +102,18 @@ class _MockTaxRailHandler(BaseHTTPRequestHandler):
                     "seenDescription": body.get("description"),
                 },
             )
+            return
+        if self.path == "/api/v1/x402/extract-structured":
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "20000"}]})
+                return
+            self._send_json(200, {"ok": True, "preset": body.get("preset"), "extracted": {"ok": True}})
+            return
+        if self.path == "/api/v1/x402/ai-reason":
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "10000"}]})
+                return
+            self._send_json(200, {"ok": True, "tier": body.get("tier"), "answer": {"summary": "done"}})
             return
         self._send_json(404, {"error": "Not found"})
 
@@ -126,6 +152,20 @@ class _MockTaxRailHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if self.path.startswith("/api/v1/x402/wallet-intel"):
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "30000"}]})
+                return
+            self._send_json(200, {"ok": True, "intel": {"traderArchetype": "DEFI_TRADER"}})
+            return
+
+        if self.path.startswith("/api/v1/x402/token-audit"):
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "20000"}]})
+                return
+            self._send_json(200, {"ok": True, "audit": {"verdict": "SAFE", "riskScore": 12}})
+            return
+
         if self.path == "/api/v1/borrow-vs-sell":
             self._send_json(
                 200,
@@ -145,6 +185,18 @@ class _MockTaxRailHandler(BaseHTTPRequestHandler):
                     "seenDescription": body.get("description"),
                 },
             )
+            return
+        if self.path == "/api/v1/x402/extract-structured":
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "20000"}]})
+                return
+            self._send_json(200, {"ok": True, "preset": body.get("preset"), "extracted": {"ok": True}})
+            return
+        if self.path == "/api/v1/x402/ai-reason":
+            if not self.headers.get("PAYMENT-SIGNATURE"):
+                self._send_json(402, {"x402Version": 2, "accepts": [{"amount": "10000"}]})
+                return
+            self._send_json(200, {"ok": True, "tier": body.get("tier"), "answer": {"summary": "done"}})
             return
         self._send_json(404, {"error": "Not found"})
 
@@ -208,12 +260,12 @@ class TaxRailPythonSdkTest(unittest.TestCase):
 
     def test_framework_tool_wrappers(self) -> None:
         openai_tools = get_openai_tools()
-        self.assertEqual(len(openai_tools), 6)
+        self.assertEqual(len(openai_tools), 10)
         client = TaxRailClient(base_url=self.base_url)
         lc_tools = as_langchain_tools(client)
         crew_tools = as_crewai_tools(client)
-        self.assertEqual(len(lc_tools), 6)
-        self.assertEqual(len(crew_tools), 6)
+        self.assertEqual(len(lc_tools), 10)
+        self.assertEqual(len(crew_tools), 10)
 
         prep = client.prepare_execution(
             plan_id="plan_py_test_123",
@@ -250,6 +302,38 @@ class TaxRailPythonSdkTest(unittest.TestCase):
         raw = br_tool["func"](monthly_sales_brl=1000, planned_sale_usd=500, custody_location="DOMESTIC")
         parsed = json.loads(raw)
         self.assertEqual(parsed["status"], 402)
+
+    def test_ai_intel_and_audit_endpoints(self) -> None:
+        client = TaxRailClient(base_url=self.base_url)
+        with self.assertRaises(TaxRailPaymentRequiredError) as ctx:
+            client.token_audit(token_address="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
+        self.assertEqual(ctx.exception.status_code, 402)
+
+        audit = client.token_audit(
+            token_address="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            payment_signature="signed",
+        )
+        self.assertEqual(audit["audit"]["verdict"], "SAFE")
+
+        intel = client.wallet_intel(
+            wallet_address="0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1",
+            payment_signature="signed",
+        )
+        self.assertEqual(intel["intel"]["traderArchetype"], "DEFI_TRADER")
+
+        extracted = client.extract_structured(
+            text="Bought 2 ETH",
+            preset="crypto_trades",
+            payment_signature="signed",
+        )
+        self.assertEqual(extracted["preset"], "crypto_trades")
+
+        reasoned = client.ai_reason(
+            prompt="Analyze risks",
+            tier="flash",
+            payment_signature="signed",
+        )
+        self.assertEqual(reasoned["answer"]["summary"], "done")
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.SamuelAguiar12/taxrail",
-  "description": "$0-upfront 1-click US & BR crypto/DeFi tax MCP (10% fee from swap/Aave + x402 USDC).",
+  "description": "13-tool MCP & x402 Base USDC API: $0-upfront US/BR crypto tax, Token Audit ($0.02), AI Wallet Intel ($0.03), Structured Extraction ($0.02) & Gemini Reasoning ($0.01-$0.05).",
   "repository": {
     "url": "https://github.com/SamuelAguiar12/taxrail",
     "source": "github"
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "remotes": [
     {
       "type": "streamable-http",

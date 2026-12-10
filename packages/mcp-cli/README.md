@@ -32,7 +32,7 @@ Add to **Claude Desktop** or **Cursor** (`mcpServers`):
 - **LLM Guide:** `https://api.taxrail.online/llms.txt`
 - **OpenAPI 3.1 Spec:** `https://api.taxrail.online/openapi.json`
 
-## Tools Included (9 Tools)
+## Tools Included (13 Tools)
 
 1. **`check_tax_impact` (FREE):** Compares naive FIFO vs. tax-optimized lot selection (SpecID/HIFO + TLH) and proves exact USD tax savings and ROI without exposing private lot IDs or calldata.
 2. **`compare_borrow_vs_sell` (FREE):** Compares paying immediate capital gains tax against borrowing USDC on Aave v3 (`0%` realization event + corporate interest tax shield).
@@ -43,6 +43,10 @@ Add to **Claude Desktop** or **Cursor** (`mcpServers`):
 7. **`scan_wallet_tlh` ($0.01 x402):** Scans up to 25 volatile tokens on Base/Ethereum/Arbitrum for year-end TLH & HIFO savings.
 8. **`pre_trade_check` ($0.01 x402):** Pre-swap guardrail checking HIFO savings, 366-day ST→LT cliffs, and Aave v3 borrow-vs-sell.
 9. **`check_br_35k_status` ($0.005 x402):** Brazil R$35k monthly domestic exemption vs. Lei 14.754 15% flat tax headroom check.
+10. **`wallet_intel` ($0.03 x402):** AI Wallet Intelligence Dossier combining Alchemy on-chain cost-basis & TLH metrics with Gemini risk/strategy synthesis.
+11. **`token_audit` ($0.02 x402):** Pre-trade EVM token contract & DEX liquidity audit (bytecode, EIP-1167/1967 proxy check, ERC-20 metadata, DexScreener liquidity + Gemini `SAFE`/`CAUTION`/`AVOID` verdict).
+12. **`extract_structured` ($0.02 x402):** Converts messy brokerage CSVs, receipts, or DeFi proposals into strict JSON schemas with 24h edge caching.
+13. **`ai_reason` ($0.01 Flash / $0.05 Pro x402):** Pay-per-call Gemini reasoning gateway for autonomous agents without GCP API keys.
 
 ## 20% Developer Affiliate Share
 

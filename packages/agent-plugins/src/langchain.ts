@@ -52,5 +52,9 @@ export function createTaxRailLangChainTools(
     toLangChainTool(client, TAXRAIL_TOOL_SPECS[3]),
     toLangChainTool(client, TAXRAIL_TOOL_SPECS[4]),
     toLangChainTool(client, TAXRAIL_TOOL_SPECS[5]),
+    toLangChainTool(client, TAXRAIL_TOOL_SPECS[6]),
+    toLangChainTool(client, TAXRAIL_TOOL_SPECS[7]),
+    toLangChainTool(client, TAXRAIL_TOOL_SPECS[8]),
+    toLangChainTool(client, TAXRAIL_TOOL_SPECS[9]),
   ];
 }

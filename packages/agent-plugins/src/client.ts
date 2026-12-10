@@ -49,6 +49,50 @@ export type UnlockTaxPlanActionInput = z.infer<
   typeof UnlockTaxPlanActionInputSchema
 >;
 
+export const WalletIntelActionInputSchema = z.object({
+  walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+  chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+  jurisdiction: z.enum(["US", "BR"]).optional(),
+  referrerWallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
+  paymentSignature: z.string().min(1).optional(),
+});
+
+export type WalletIntelActionInput = z.infer<typeof WalletIntelActionInputSchema>;
+
+export const TokenAuditActionInputSchema = z.object({
+  tokenAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+  chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+  paymentSignature: z.string().min(1).optional(),
+});
+
+export type TokenAuditActionInput = z.infer<typeof TokenAuditActionInputSchema>;
+
+export const ExtractStructuredActionInputSchema = z.object({
+  text: z.string().min(1),
+  preset: z
+    .enum(["crypto_trades", "expense_receipt", "defi_proposal", "custom"])
+    .optional(),
+  schemaDescription: z.string().optional(),
+  targetFields: z.array(z.string()).optional(),
+  paymentSignature: z.string().min(1).optional(),
+});
+
+export type ExtractStructuredActionInput = z.infer<
+  typeof ExtractStructuredActionInputSchema
+>;
+
+export const AiReasonActionInputSchema = z.object({
+  prompt: z.string().min(1),
+  tier: z.enum(["flash", "pro"]).optional(),
+  responseFormat: z.enum(["json", "text"]).optional(),
+  temperature: z.number().min(0).max(1).optional(),
+  systemPrompt: z.string().optional(),
+  noCache: z.boolean().optional(),
+  paymentSignature: z.string().min(1).optional(),
+});
+
+export type AiReasonActionInput = z.infer<typeof AiReasonActionInputSchema>;
+
 export interface PaymentRequiredChallenge {
   status: 402;
   paymentRequired: true;
@@ -118,6 +162,18 @@ export interface TaxRailClient {
     usdBrlRate?: number;
     paymentSignature?: string;
   }): Promise<Br35kStatusResult | PaymentRequiredChallenge>;
+  walletIntel(
+    params: WalletIntelActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge>;
+  tokenAudit(
+    params: TokenAuditActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge>;
+  extractStructured(
+    params: ExtractStructuredActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge>;
+  aiReason(
+    params: AiReasonActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge>;
 }
 
 export interface TaxRailToolSpec<TSchema extends z.ZodTypeAny, TResult> {
@@ -127,7 +183,11 @@ export interface TaxRailToolSpec<TSchema extends z.ZodTypeAny, TResult> {
     | "classify_deductible_expense"
     | "prepare_execution"
     | "claim_dossier"
-    | "unlock_tax_plan";
+    | "unlock_tax_plan"
+    | "wallet_intel"
+    | "token_audit"
+    | "extract_structured"
+    | "ai_reason";
   description: string;
   schema: TSchema;
   execute: (
@@ -385,6 +445,69 @@ export function createTaxRailClient(
         params
       );
     },
+
+    walletIntel(params) {
+      const parsed = WalletIntelActionInputSchema.parse(params);
+      const qs = new URLSearchParams({
+        walletAddress: parsed.walletAddress,
+        ...(parsed.chain ? { chain: parsed.chain } : {}),
+        ...(parsed.jurisdiction ? { jurisdiction: parsed.jurisdiction } : {}),
+      });
+      const referrerWallet = parsed.referrerWallet ?? config.referrerWallet;
+      if (referrerWallet) {
+        qs.set("referrerWallet", referrerWallet);
+      }
+      return getX402Json<Record<string, unknown>>(
+        `/api/v1/x402/wallet-intel?${qs.toString()}`,
+        "Settle the $0.03 Base USDC (eip155:8453) x402 payment and retry walletIntel with paymentSignature.",
+        parsed
+      );
+    },
+
+    tokenAudit(params) {
+      const parsed = TokenAuditActionInputSchema.parse(params);
+      const qs = new URLSearchParams({
+        tokenAddress: parsed.tokenAddress,
+        ...(parsed.chain ? { chain: parsed.chain } : {}),
+      });
+      return getX402Json<Record<string, unknown>>(
+        `/api/v1/x402/token-audit?${qs.toString()}`,
+        "Settle the $0.02 Base USDC (eip155:8453) x402 payment and retry tokenAudit with paymentSignature.",
+        parsed
+      );
+    },
+
+    extractStructured(params) {
+      const parsed = ExtractStructuredActionInputSchema.parse(params);
+      const { paymentSignature, ...body } = parsed;
+      return postJson<Record<string, unknown> | PaymentRequiredChallenge>(
+        "/api/v1/x402/extract-structured",
+        body,
+        paymentSignature
+          ? {
+              "PAYMENT-SIGNATURE": paymentSignature,
+              "X-PAYMENT": paymentSignature,
+            }
+          : undefined,
+        true
+      );
+    },
+
+    aiReason(params) {
+      const parsed = AiReasonActionInputSchema.parse(params);
+      const { paymentSignature, ...body } = parsed;
+      return postJson<Record<string, unknown> | PaymentRequiredChallenge>(
+        "/api/v1/x402/ai-reason",
+        body,
+        paymentSignature
+          ? {
+              "PAYMENT-SIGNATURE": paymentSignature,
+              "X-PAYMENT": paymentSignature,
+            }
+          : undefined,
+        true
+      );
+    },
   };
 }
 
@@ -436,5 +559,37 @@ export const TAXRAIL_TOOL_SPECS = [
     schema: UnlockTaxPlanActionInputSchema,
     execute: (client: TaxRailClient, input: UnlockTaxPlanActionInput) =>
       client.unlockTaxPlan(input),
+  },
+  {
+    name: "wallet_intel",
+    description:
+      "$0.03 Base USDC x402 AI Wallet Intelligence Dossier: combines live Alchemy on-chain cost-basis & TLH metrics with Gemini synthesis (trader archetype, risk score, red flags, next moves).",
+    schema: WalletIntelActionInputSchema,
+    execute: (client: TaxRailClient, input: WalletIntelActionInput) =>
+      client.walletIntel(input),
+  },
+  {
+    name: "token_audit",
+    description:
+      "$0.02 Base USDC x402 Pre-Trade EVM Token Contract & DEX Liquidity Audit: bytecode, proxy slots, ERC-20 metadata, DexScreener liquidity, and Gemini SAFE/CAUTION/AVOID risk verdict.",
+    schema: TokenAuditActionInputSchema,
+    execute: (client: TaxRailClient, input: TokenAuditActionInput) =>
+      client.tokenAudit(input),
+  },
+  {
+    name: "extract_structured",
+    description:
+      "$0.02 Base USDC x402 Structured JSON Extraction: converts messy brokerage CSVs, receipts, or DeFi proposals into strict JSON schemas with 24h edge caching.",
+    schema: ExtractStructuredActionInputSchema,
+    execute: (client: TaxRailClient, input: ExtractStructuredActionInput) =>
+      client.extractStructured(input),
+  },
+  {
+    name: "ai_reason",
+    description:
+      "$0.01 (Flash) / $0.05 (Pro) Base USDC x402 Pay-per-Call Gemini reasoning gateway for autonomous agents without GCP API keys.",
+    schema: AiReasonActionInputSchema,
+    execute: (client: TaxRailClient, input: AiReasonActionInput) =>
+      client.aiReason(input),
   },
 ] as const;

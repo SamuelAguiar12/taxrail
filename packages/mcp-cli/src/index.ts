@@ -327,7 +327,7 @@ function runLocalClassifyExpense(input: DeductibleExpenseInput) {
 export function createStdioMcpServer(): McpServer {
   const server = new McpServer({
     name: "taxrail-mcp",
-    version: "0.3.0",
+    version: "0.4.0",
   });
 
   server.registerTool(
@@ -883,6 +883,187 @@ export function createStdioMcpServer(): McpServer {
         status: 402,
         error:
           "Set TAXRAIL_REMOTE_URL=https://api.taxrail.online for live on-chain receipt verification.",
+      });
+    }
+  );
+
+  function resolvePaymentSignatureHeader(paymentSignature?: string): Record<string, string> {
+    const header =
+      paymentSignature?.trim() ||
+      (process.env.TAXRAIL_DEV_BYPASS ? `dev-bypass:${process.env.TAXRAIL_DEV_BYPASS}` : "");
+    return header ? { "PAYMENT-SIGNATURE": header } : {};
+  }
+
+  async function forwardPaidX402Tool(params: {
+    method: "GET" | "POST";
+    path: string;
+    priceLabel: string;
+    paymentSignature?: string;
+    body?: unknown;
+  }) {
+    const headers = resolvePaymentSignatureHeader(params.paymentSignature);
+    const res =
+      params.method === "GET"
+        ? await getRemoteJson(getApiBaseUrl(), params.path, headers)
+        : await postRemoteJson(getApiBaseUrl(), params.path, params.body, headers);
+
+    if (res.status === 402) {
+      return textError({
+        status: 402,
+        error: `Payment Required (${params.priceLabel} via x402)`,
+        paymentRequired: res.data,
+        paymentRequiredHeader: res.headers.get("PAYMENT-REQUIRED"),
+      });
+    }
+    return res.status >= 400 ? textError(res.data) : textSuccess(res.data);
+  }
+
+  server.registerTool(
+    "wallet_intel",
+    {
+      title: "AI Wallet Intelligence Dossier ($0.03 USDC)",
+      description:
+        "Combines live Alchemy on-chain cost-basis & TLH metrics with Gemini synthesis (trader archetype, risk score, concentration risk, red flags, actionable next moves). Requires $0.03 USDC x402 paymentSignature on Base.",
+      inputSchema: z.object({
+        walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+        chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+        jurisdiction: z.enum(["US", "BR"]).optional(),
+        referrerWallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
+        paymentSignature: z.string().optional(),
+      }),
+      annotations: {
+        title: "AI Wallet Intelligence Dossier ($0.03 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const qs = new URLSearchParams({
+        walletAddress: args.walletAddress,
+        chain: args.chain ?? "base",
+        jurisdiction: args.jurisdiction ?? "US",
+        ...(args.referrerWallet ? { referrerWallet: args.referrerWallet } : {}),
+      });
+      return forwardPaidX402Tool({
+        method: "GET",
+        path: `/api/v1/x402/wallet-intel?${qs.toString()}`,
+        priceLabel: "$0.03 USDC",
+        paymentSignature: args.paymentSignature,
+      });
+    }
+  );
+
+  server.registerTool(
+    "token_audit",
+    {
+      title: "Pre-Trade EVM Token Audit ($0.02 USDC)",
+      description:
+        "Inspects EVM bytecode, EIP-1167/EIP-1967 proxy slots, ERC-20 metadata, and live DEX liquidity via DexScreener, then produces a structured Gemini risk verdict (SAFE/CAUTION/AVOID). Requires $0.02 USDC x402 paymentSignature on Base.",
+      inputSchema: z.object({
+        tokenAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+        chain: z.enum(["base", "ethereum", "arbitrum"]).optional(),
+        paymentSignature: z.string().optional(),
+      }),
+      annotations: {
+        title: "Pre-Trade EVM Token Audit ($0.02 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const qs = new URLSearchParams({
+        tokenAddress: args.tokenAddress,
+        chain: args.chain ?? "base",
+      });
+      return forwardPaidX402Tool({
+        method: "GET",
+        path: `/api/v1/x402/token-audit?${qs.toString()}`,
+        priceLabel: "$0.02 USDC",
+        paymentSignature: args.paymentSignature,
+      });
+    }
+  );
+
+  server.registerTool(
+    "extract_structured",
+    {
+      title: "Extract Structured JSON ($0.02 USDC)",
+      description:
+        "Converts messy brokerage CSVs, receipts, or DeFi proposals into strict JSON schemas via Gemini with 24h edge caching. Requires $0.02 USDC x402 paymentSignature on Base.",
+      inputSchema: z.object({
+        text: z.string().min(1),
+        preset: z
+          .enum(["crypto_trades", "expense_receipt", "defi_proposal", "custom"])
+          .optional(),
+        schemaDescription: z.string().optional(),
+        targetFields: z.array(z.string()).optional(),
+        paymentSignature: z.string().optional(),
+      }),
+      annotations: {
+        title: "Extract Structured JSON ($0.02 USDC)",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) =>
+      forwardPaidX402Tool({
+        method: "POST",
+        path: "/api/v1/x402/extract-structured",
+        priceLabel: "$0.02 USDC",
+        paymentSignature: args.paymentSignature,
+        body: {
+          text: args.text,
+          preset: args.preset ?? "custom",
+          ...(args.schemaDescription ? { schemaDescription: args.schemaDescription } : {}),
+          ...(args.targetFields ? { targetFields: args.targetFields } : {}),
+        },
+      })
+  );
+
+  server.registerTool(
+    "ai_reason",
+    {
+      title: "Gemini Flash/Pro Pay-Per-Call Reasoning ($0.01-$0.05 USDC)",
+      description:
+        "Pay-per-call Gemini Flash ($0.01) or Pro ($0.05) reasoning gateway for AI agents without GCP API keys, with edge caching and automatic Pro->Flash failover. Requires x402 paymentSignature on Base.",
+      inputSchema: z.object({
+        prompt: z.string().min(1),
+        tier: z.enum(["flash", "pro"]).optional(),
+        responseFormat: z.enum(["json", "text"]).optional(),
+        temperature: z.number().min(0).max(1).optional(),
+        systemPrompt: z.string().optional(),
+        noCache: z.boolean().optional(),
+        paymentSignature: z.string().optional(),
+      }),
+      annotations: {
+        title: "Gemini Flash/Pro Pay-Per-Call Reasoning",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const tier = args.tier === "pro" ? "pro" : "flash";
+      return forwardPaidX402Tool({
+        method: "POST",
+        path: "/api/v1/x402/ai-reason",
+        priceLabel: tier === "pro" ? "$0.05 USDC" : "$0.01 USDC",
+        paymentSignature: args.paymentSignature,
+        body: {
+          prompt: args.prompt,
+          tier,
+          responseFormat: args.responseFormat ?? "json",
+          ...(args.temperature !== undefined ? { temperature: args.temperature } : {}),
+          ...(args.systemPrompt ? { systemPrompt: args.systemPrompt } : {}),
+          ...(args.noCache !== undefined ? { noCache: args.noCache } : {}),
+        },
       });
     }
   );

@@ -14,10 +14,15 @@ import type { z } from "zod";
 import {
   createTaxRailClient,
   TAXRAIL_TOOL_SPECS,
+  type AiReasonActionInput,
+  type ExtractStructuredActionInput,
+  type PaymentRequiredChallenge,
   type TaxRailClient,
   type TaxRailPluginConfig,
+  type TokenAuditActionInput,
   type UnlockPlanResult,
   type UnlockTaxPlanActionInput,
+  type WalletIntelActionInput,
 } from "./client.js";
 
 export interface AgentKitAction<TSchema extends z.ZodTypeAny = z.ZodTypeAny> {
@@ -87,6 +92,10 @@ export function createTaxRailActions(
     toAgentKitAction(client, TAXRAIL_TOOL_SPECS[3]),
     toAgentKitAction(client, TAXRAIL_TOOL_SPECS[4]),
     toAgentKitAction(client, TAXRAIL_TOOL_SPECS[5]),
+    toAgentKitAction(client, TAXRAIL_TOOL_SPECS[6]),
+    toAgentKitAction(client, TAXRAIL_TOOL_SPECS[7]),
+    toAgentKitAction(client, TAXRAIL_TOOL_SPECS[8]),
+    toAgentKitAction(client, TAXRAIL_TOOL_SPECS[9]),
   ];
 }
 
@@ -154,6 +163,30 @@ export class TaxRailActionProvider {
 
   unlockTaxPlan(input: UnlockTaxPlanActionInput): Promise<UnlockPlanResult> {
     return this.client.unlockTaxPlan(input);
+  }
+
+  walletIntel(
+    input: WalletIntelActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge> {
+    return this.client.walletIntel(input);
+  }
+
+  tokenAudit(
+    input: TokenAuditActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge> {
+    return this.client.tokenAudit(input);
+  }
+
+  extractStructured(
+    input: ExtractStructuredActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge> {
+    return this.client.extractStructured(input);
+  }
+
+  aiReason(
+    input: AiReasonActionInput
+  ): Promise<Record<string, unknown> | PaymentRequiredChallenge> {
+    return this.client.aiReason(input);
   }
 }
 

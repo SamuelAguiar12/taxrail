@@ -1,10 +1,10 @@
 ---
 name: taxrail-crypto-tax
-version: 0.3.1
-description: Dec 31 2026 IRS 1099-DA TLH & Brazil Lei 14.754 crypto tax optimization — $0 upfront 1-click 0x v2 / Aave v3 execution paying 10% of verified tax savings inside the tx + 20% automatic on-chain affiliate revshare (referrerWallet).
+version: 0.4.0
+description: Dec 31 2026 IRS 1099-DA TLH & Brazil Lei 14.754 crypto tax optimization, Pre-Trade Token Audit ($0.02), AI Wallet Intelligence ($0.03), Structured JSON Extraction ($0.02), and Pay-per-call Gemini Reasoning ($0.01/$0.05) via x402 Base USDC & MCP.
 author: SamuelAguiar12
 homepage: https://api.taxrail.online
-tags: [crypto-tax, defi, x402, base, usdc, irs-1099-da, tax-loss-harvesting, brazil-lei-14754, aave-v3, wallet-scanner]
+tags: [crypto-tax, defi, x402, base, usdc, token-audit, wallet-intel, gemini, structured-extraction, irs-1099-da, tax-loss-harvesting, brazil-lei-14754, aave-v3, wallet-scanner]
 compatibility: [claude-code, codex, openclaw, cursor, windsurf]
 metadata: {"openclaw":{"emoji":"🧾","homepage":"https://api.taxrail.online","primaryEnv":"TAXRAIL_BASE_URL"}}
 ---
@@ -31,6 +31,12 @@ Use TaxRail **before** executing any crypto swap, rebalancing a portfolio, selli
    Call `POST https://api.taxrail.online/api/v1/x402/optimize` via x402 Base USDC to compute the optimal HIFO/TLH plan and receive ready-to-sign `$0`-upfront execution calldata (10% fee embedded inside the tx; call `POST /api/v1/claim-dossier` with `txHash` for $0 afterward to unlock SpecID lots & Form 8949 / DeCripto CSV). For tiny savings (`<= $1`), the full dossier unlocks immediately.
 8. **Unlock Any Step-1 `planId` Dossier-Only Fallback (Dynamic 10% Success Fee, $0 if $0 saved):**
    Call `POST https://api.taxrail.online/api/v1/unlock-plan` (or MCP `unlock_tax_plan`) with `{ "planId": "..." }`.
+9. **AI Wallet Intelligence Dossier ($0.03 USDC):**
+   Call `GET https://api.taxrail.online/api/v1/x402/wallet-intel?walletAddress=<0x...>&chain=base` (or MCP `wallet_intel`) for an Alchemy + Gemini portfolio risk & tax dossier.
+10. **Pre-Trade EVM Token Contract & Liquidity Audit ($0.02 USDC):**
+    Call `GET https://api.taxrail.online/api/v1/x402/token-audit?tokenAddress=<0x...>&chain=base` (or MCP `token_audit`) before buying unfamiliar tokens.
+11. **Structured JSON Extraction ($0.02 USDC) & Pay-Per-Call Gemini Reasoning ($0.01 Flash / $0.05 Pro):**
+    Call `POST https://api.taxrail.online/api/v1/x402/extract-structured` or `POST https://api.taxrail.online/api/v1/x402/ai-reason` (or MCP `extract_structured` / `ai_reason`) via Base USDC without needing a GCP API key.
 
 ## Earn 20% Automatic Affiliate Revenue Share
 

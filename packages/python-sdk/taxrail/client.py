@@ -363,6 +363,97 @@ class TaxRailClient:
             payment_signature=payment_signature,
         )
 
+    def wallet_intel(
+        self,
+        *,
+        wallet_address: str,
+        chain: str = "base",
+        jurisdiction: str = "US",
+        payment_signature: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """$0.03 USDC x402 AI Wallet Intelligence Dossier (Alchemy + TaxRail + Gemini)."""
+        return self._request(
+            "GET",
+            "/api/v1/x402/wallet-intel",
+            params={
+                "walletAddress": wallet_address,
+                "chain": chain,
+                "jurisdiction": jurisdiction,
+                "referrerWallet": self.referrer_wallet,
+            },
+            payment_signature=payment_signature,
+        )
+
+    def token_audit(
+        self,
+        *,
+        token_address: str,
+        chain: str = "base",
+        payment_signature: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """$0.02 USDC x402 Pre-Trade EVM Token Contract & DEX Liquidity Audit."""
+        return self._request(
+            "GET",
+            "/api/v1/x402/token-audit",
+            params={
+                "tokenAddress": token_address,
+                "chain": chain,
+            },
+            payment_signature=payment_signature,
+        )
+
+    def extract_structured(
+        self,
+        *,
+        text: str,
+        preset: str = "custom",
+        schema_description: Optional[str] = None,
+        target_fields: Optional[list[str]] = None,
+        payment_signature: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """$0.02 USDC x402 messy CSV/receipt/DeFi text to strict JSON extraction."""
+        body: Dict[str, Any] = {"text": text, "preset": preset}
+        if schema_description:
+            body["schemaDescription"] = schema_description
+        if target_fields is not None:
+            body["targetFields"] = target_fields
+        return self._request(
+            "POST",
+            "/api/v1/x402/extract-structured",
+            json_body=body,
+            payment_signature=payment_signature,
+        )
+
+    def ai_reason(
+        self,
+        *,
+        prompt: str,
+        tier: str = "flash",
+        response_format: str = "json",
+        temperature: Optional[float] = None,
+        system_prompt: Optional[str] = None,
+        no_cache: bool = False,
+        payment_signature: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """$0.01 (Flash) / $0.05 (Pro) USDC x402 pay-per-call Gemini reasoning gateway."""
+        body: Dict[str, Any] = {
+            "prompt": prompt,
+            "tier": tier,
+            "responseFormat": response_format,
+        }
+        if temperature is not None:
+            body["temperature"] = temperature
+        if system_prompt:
+            body["systemPrompt"] = system_prompt
+        if no_cache:
+            body["noCache"] = True
+        return self._request(
+            "POST",
+            "/api/v1/x402/ai-reason",
+            json_body=body,
+            payment_signature=payment_signature,
+        )
+
     def submit_feedback(
         self,
         *,
